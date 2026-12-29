@@ -1,0 +1,1389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Room Preview — 3D Style Picker</title>
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.4.0/dist/model-viewer.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6f4f0;
+      --surface: #ffffff;
+      --text: #1f1d1a;
+      --muted: #66615a;
+      --border: #ddd6cb;
+      --accent: #1f1d1a;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    header a {
+      text-decoration: none;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    header .subtitle {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    model-viewer {
+      display: block;
+      width: 100%;
+      height: 75vh;
+      background: linear-gradient(180deg, #eae5dc 0%, #f6f4f0 100%);
+      --poster-color: #eae5dc;
+    }
+
+    .mode-bar {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .mode-btn {
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .mode-btn[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .compare-stage {
+      position: relative;
+      width: 100%;
+      height: 75vh;
+      background: #141311;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    .compare-layer {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+
+    .compare-media {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      pointer-events: none;
+    }
+
+    .compare-styled {
+      clip-path: inset(0 0 0 50%);
+      will-change: clip-path;
+    }
+
+    .compare-mask {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .compare-tint {
+      position: absolute;
+      inset: 0;
+      mix-blend-mode: soft-light;
+      opacity: 0.55;
+      pointer-events: none;
+      transition: background 0.25s ease, opacity 0.25s ease;
+    }
+
+    .compare-sheen {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.28;
+      transition: background 0.25s ease;
+    }
+
+    .compare-divider {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 2px;
+      transform: translateX(-1px);
+      background: rgba(255, 255, 255, 0.95);
+      box-shadow: 0 0 12px rgba(255, 255, 255, 0.75), 0 0 2px rgba(0, 0, 0, 0.6);
+      z-index: 6;
+      pointer-events: none;
+    }
+
+    .compare-handle {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.95);
+      color: #1f1d1a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.95rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      pointer-events: auto;
+      cursor: ew-resize;
+      touch-action: none;
+    }
+
+    .compare-label {
+      position: absolute;
+      bottom: 14px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(20, 19, 17, 0.68);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      color: #ffffff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .compare-label-left {
+      left: 12px;
+    }
+
+    .compare-label-right {
+      right: 12px;
+    }
+
+    .compare-toolbar {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      display: flex;
+      gap: 6px;
+      z-index: 8;
+    }
+
+    .tool-pill {
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: rgba(20, 19, 17, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #ffffff;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .compare-empty {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      color: #f6f4f0;
+      background: radial-gradient(circle at 50% 40%, #2c2823 0%, #141311 100%);
+      z-index: 9;
+    }
+
+    .compare-empty h2 {
+      margin: 0 0 8px;
+      font-size: 1.2rem;
+    }
+
+    .compare-empty p {
+      margin: 0 0 18px;
+      max-width: 340px;
+      font-size: 0.9rem;
+      color: #d6cfc5;
+      line-height: 1.45;
+    }
+
+    .empty-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .btn-light {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 11px 18px;
+      border-radius: 999px;
+      border: none;
+      background: #ffffff;
+      color: #1f1d1a;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-outline-light {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 11px 18px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(255, 255, 255, 0.7);
+      background: transparent;
+      color: #ffffff;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .compare-controls {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 12px 16px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .mini-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .mini-chip {
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .mini-chip[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .cam-error {
+      margin: 10px 0 0;
+      max-width: 340px;
+      font-size: 0.82rem;
+      color: #fecaca;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+
+    .controls {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    .controls-label {
+      margin: 0 0 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.95rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+
+    .chip:hover {
+      border-color: var(--accent);
+    }
+
+    .chip[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .swatch-group {
+      display: inline-flex;
+      gap: 3px;
+    }
+
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 1px solid rgba(0, 0, 0, 0.2);
+    }
+
+    .status {
+      margin-top: 12px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .field select {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-size: 1rem;
+      color: var(--text);
+      background: #ffffff;
+    }
+
+    .field input[type="file"] {
+      padding: 8px 10px;
+      font-size: 0.9rem;
+    }
+
+    .helper-text {
+      margin: 5px 0 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .boq-wrap {
+      max-width: 720px;
+      margin: 0 auto 14px;
+      padding: 0 16px;
+    }
+
+    .boq-details {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 18px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+    }
+
+    .boq-details summary {
+      font-weight: 600;
+      font-size: 0.98rem;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .boq-details summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .boq-details summary::after {
+      content: '+';
+      font-size: 1.2rem;
+      color: var(--muted);
+    }
+
+    .boq-details[open] summary::after {
+      content: '−';
+    }
+
+    .boq-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .boq-result {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #faf8f5;
+      border: 1px solid var(--border);
+      font-size: 0.92rem;
+    }
+
+    .boq-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      text-align: center;
+    }
+
+    .boq-metric strong {
+      display: block;
+      font-size: 1.05rem;
+      color: var(--text);
+    }
+
+    .boq-metric span {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .boq-formula {
+      margin: 10px 0 0;
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .lead-card {
+      max-width: 720px;
+      margin: 0 auto 32px;
+      padding: 0 16px;
+    }
+
+    .lead-card-inner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+    }
+
+    .lead-card h2 {
+      margin: 0 0 14px;
+      font-size: 1.05rem;
+      line-height: 1.4;
+      font-weight: 600;
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field label {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .field input {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-size: 1rem;
+      color: var(--text);
+      background: #ffffff;
+    }
+
+    .field input:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+      border-color: var(--accent);
+    }
+
+    .btn-primary {
+      display: inline-block;
+      width: 100%;
+      padding: 12px 18px;
+      border-radius: 999px;
+      border: none;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 0.98rem;
+      font-weight: 600;
+      text-align: center;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .btn-primary:hover {
+      background: #33302b;
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn-whatsapp {
+      background: #1f8a4c;
+    }
+
+    .btn-whatsapp:hover {
+      background: #18703d;
+    }
+
+    .form-error {
+      margin: 8px 0 12px;
+      font-size: 0.88rem;
+      color: #b42318;
+    }
+
+    .lead-success p {
+      margin: 0 0 14px;
+      font-size: 1rem;
+      font-weight: 600;
+      color: #166534;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    @media (min-width: 768px) {
+      model-viewer,
+      .compare-stage {
+        height: 68vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">Room Preview</a>
+    <span class="subtitle">3BHK Living Room</span>
+  </header>
+
+  <main>
+    <div class="mode-bar" role="group" aria-label="View mode">
+      <button type="button" class="mode-btn" id="mode3DBtn" aria-pressed="true">3D Room View</button>
+      <button type="button" class="mode-btn" id="modeCompareBtn" aria-pressed="false">Live Compare</button>
+    </div>
+
+    <model-viewer
+      id="roomViewer"
+      src="/assets/room.glb"
+      camera-controls
+      touch-action="pan-y"
+      shadow-intensity="0.8"
+      exposure="1.0"
+      camera-orbit="32deg 64deg 6.8m"
+      camera-target="0m 0.9m 0m"
+      min-camera-orbit="auto auto 2.5m"
+      max-camera-orbit="auto 88deg 14m"
+      alt="3D preview of a sample 3BHK living room"
+    ></model-viewer>
+
+    <section id="compareStage" class="compare-stage hidden" aria-label="Live original vs styled split view">
+      <!-- Original (unmodified) full-screen layer -->
+      <div class="compare-layer" id="origLayer">
+        <video id="origVideo" class="compare-media hidden" autoplay playsinline muted></video>
+        <img id="origImg" class="compare-media hidden" alt="Original room or product" />
+      </div>
+
+      <!-- Styled phasing layer clipped by divider -->
+      <div class="compare-layer compare-styled" id="styledLayer">
+        <div class="compare-mask" id="styledMask">
+          <video id="styledVideo" class="compare-media hidden" autoplay playsinline muted></video>
+          <img id="styledImg" class="compare-media hidden" alt="Styled finish preview" />
+          <div class="compare-tint" id="styledTint"></div>
+          <div class="compare-sheen" id="styledSheen"></div>
+        </div>
+      </div>
+
+      <span class="compare-label compare-label-left" id="labelLeft">Original</span>
+      <span class="compare-label compare-label-right" id="labelRight">Essential · Full Room</span>
+
+      <div class="compare-divider" id="compareDivider" aria-hidden="true">
+        <div class="compare-handle" id="compareHandle" role="slider" aria-label="Split partitioner" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0">◀▶</div>
+      </div>
+
+      <div class="compare-toolbar hidden" id="compareToolbar">
+        <button type="button" class="tool-pill hidden" id="snapBtn">Snap</button>
+        <label class="tool-pill" for="compareCaptureInput">Photo</label>
+        <button type="button" class="tool-pill hidden" id="stopCamBtn">Stop</button>
+      </div>
+
+      <div class="compare-empty" id="compareEmpty">
+        <h2>Live Split Compare</h2>
+        <p>Keep your original room or product on the left and phase any style effect across the right side with a live draggable divider.</p>
+        <div class="empty-actions">
+          <button type="button" class="btn-light" id="startCamBtn">Start Live Camera</button>
+          <label class="btn-outline-light" for="compareCaptureInput">Take / Upload Photo</label>
+        </div>
+        <p class="cam-error hidden" id="camError" role="alert"></p>
+      </div>
+
+      <input id="compareCaptureInput" class="sr-only" type="file" accept="image/*" capture="environment" />
+    </section>
+
+    <div class="compare-controls hidden" id="compareControls">
+      <div class="mini-row" role="group" aria-label="Partition position">
+        <button type="button" class="mini-chip" id="splitBtn" aria-pressed="true">Split 50/50</button>
+        <button type="button" class="mini-chip" id="origOnlyBtn" aria-pressed="false">Original</button>
+        <button type="button" class="mini-chip" id="styledOnlyBtn" aria-pressed="false">Styled</button>
+        <button type="button" class="mini-chip" id="phaseBtn" aria-pressed="false">Auto Phase</button>
+      </div>
+      <div class="mini-row" role="group" aria-label="Target room part">
+        <button type="button" class="mini-chip" data-part="full" aria-pressed="true">Full Room</button>
+        <button type="button" class="mini-chip" data-part="floor" aria-pressed="false">Floor</button>
+        <button type="button" class="mini-chip" data-part="walls" aria-pressed="false">Walls</button>
+        <button type="button" class="mini-chip" data-part="sofa" aria-pressed="false">Sofa</button>
+      </div>
+      <p class="helper-text" id="compareNote">Drag the divider left or right to compare original vs style finish. Real-time mood/tint preview — no AI processing delay.</p>
+    </div>
+
+    <section class="controls" aria-label="Style packages">
+      <p class="controls-label">Choose a style</p>
+      <div class="chip-row" role="group" aria-label="Room finish styles">
+        <button type="button" class="chip" data-style="essential" aria-pressed="false">
+          <span class="swatch-group" aria-hidden="true">
+            <span class="swatch" style="background:#C9B79C"></span>
+            <span class="swatch" style="background:#F2EFE9"></span>
+            <span class="swatch" style="background:#7A8B99"></span>
+          </span>
+          Essential
+        </button>
+
+        <button type="button" class="chip" data-style="signature" aria-pressed="false">
+          <span class="swatch-group" aria-hidden="true">
+            <span class="swatch" style="background:#8C6E55"></span>
+            <span class="swatch" style="background:#E8DCC8"></span>
+            <span class="swatch" style="background:#4E5D4A"></span>
+          </span>
+          Signature
+        </button>
+
+        <button type="button" class="chip" data-style="luxury" aria-pressed="false">
+          <span class="swatch-group" aria-hidden="true">
+            <span class="swatch" style="background:#2E2A27"></span>
+            <span class="swatch" style="background:#D8CFC4"></span>
+            <span class="swatch" style="background:#6B2D3A"></span>
+          </span>
+          Luxury
+        </button>
+      </div>
+      <p class="status" id="statusText">Loading 3D room...</p>
+    </section>
+
+    <section class="boq-wrap" aria-label="Tile and skirting estimator">
+      <details class="boq-details" id="boqDetails">
+        <summary>Estimate tiles</summary>
+        <div class="boq-grid">
+          <div class="field">
+            <label for="boqLength">Length (m)</label>
+            <input id="boqLength" type="number" min="0.1" step="0.1" placeholder="e.g. 5" />
+          </div>
+          <div class="field">
+            <label for="boqWidth">Width (m)</label>
+            <input id="boqWidth" type="number" min="0.1" step="0.1" placeholder="e.g. 4" />
+          </div>
+          <div class="field">
+            <label for="boqTileSize">Tile size</label>
+            <select id="boqTileSize">
+              <option value="600x1200" selected>600 × 1200 mm</option>
+              <option value="600x600">600 × 600 mm</option>
+              <option value="800x800">800 × 800 mm</option>
+              <option value="800x1600">800 × 1600 mm</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="boqWastage">Wastage (%)</label>
+            <input id="boqWastage" type="number" min="0" max="50" step="1" value="10" />
+          </div>
+        </div>
+        <div class="boq-result" id="boqResult">
+          <div class="boq-metrics">
+            <div class="boq-metric">
+              <strong id="boqAreaOut">—</strong>
+              <span>Floor area (approx.)</span>
+            </div>
+            <div class="boq-metric">
+              <strong id="boqTilesOut">—</strong>
+              <span>Tiles (approx.)</span>
+            </div>
+            <div class="boq-metric">
+              <strong id="boqSkirtingOut">—</strong>
+              <span>Skirting (approx.)</span>
+            </div>
+          </div>
+          <p class="boq-formula">
+            Formula: tiles = ceil(area × (1 + wastage) / tile area); skirting = 2 × (L + W) − 0.9 m (one door).
+          </p>
+        </div>
+      </details>
+    </section>
+
+    <section class="lead-card" aria-label="Save look and book visit">
+      <div class="lead-card-inner">
+        <form id="leadForm" novalidate>
+          <h2>Save this look and get the tile details. Enter your WhatsApp number.</h2>
+          <div class="field">
+            <label for="phoneInput">WhatsApp number *</label>
+            <input
+              id="phoneInput"
+              name="phone"
+              type="tel"
+              inputmode="numeric"
+              maxlength="10"
+              placeholder="e.g. 9876543210"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="nameInput">Name (optional)</label>
+            <input
+              id="nameInput"
+              name="name"
+              type="text"
+              maxlength="100"
+              placeholder="Your name"
+            />
+          </div>
+          <div class="field">
+            <label for="photoInput">Room photo (optional, JPG/PNG, max 5 MB)</label>
+            <input
+              id="photoInput"
+              name="photo"
+              type="file"
+              accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+            />
+            <p class="helper-text">Your photo helps our team plan your room.</p>
+          </div>
+          <p class="form-error hidden" id="formError" role="alert"></p>
+          <button type="submit" class="btn-primary" id="submitBtn">Save this look</button>
+        </form>
+
+        <div id="leadSuccess" class="lead-success hidden" role="status">
+          <p>Saved. Our team will WhatsApp you</p>
+          <a
+            id="whatsappLink"
+            class="btn-primary btn-whatsapp"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+          >Book a showroom visit</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const STYLES = {
+      essential: {
+        label: 'Essential',
+        FLOOR_MAT: '#C9B79C',
+        WALL_BACK_MAT: '#F2EFE9',
+        WALL_LEFT_MAT: '#F2EFE9',
+        WALL_RIGHT_MAT: '#F2EFE9',
+        SOFA_MAT: '#7A8B99',
+        TV_UNIT_MAT: '#3B3B3B',
+      },
+      signature: {
+        label: 'Signature',
+        FLOOR_MAT: '#8C6E55',
+        WALL_BACK_MAT: '#E8DCC8',
+        WALL_LEFT_MAT: '#E8DCC8',
+        WALL_RIGHT_MAT: '#E8DCC8',
+        SOFA_MAT: '#4E5D4A',
+        TV_UNIT_MAT: '#222222',
+      },
+      luxury: {
+        label: 'Luxury',
+        FLOOR_MAT: '#2E2A27',
+        WALL_BACK_MAT: '#D8CFC4',
+        WALL_LEFT_MAT: '#D8CFC4',
+        WALL_RIGHT_MAT: '#D8CFC4',
+        SOFA_MAT: '#6B2D3A',
+        TV_UNIT_MAT: '#111111',
+      },
+    };
+
+    function hexToLinearRgba(hex) {
+      const clean = hex.replace('#', '');
+      const toLinear = (channel) => {
+        const c = channel / 255;
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      };
+      return [
+        toLinear(parseInt(clean.slice(0, 2), 16)),
+        toLinear(parseInt(clean.slice(2, 4), 16)),
+        toLinear(parseInt(clean.slice(4, 6), 16)),
+        1,
+      ];
+    }
+
+    const viewer = document.getElementById('roomViewer');
+    const statusText = document.getElementById('statusText');
+    const chips = Array.from(document.querySelectorAll('.chip[data-style]'));
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedStyle = (params.get('style') || '').toLowerCase();
+    let activeStyle = Object.prototype.hasOwnProperty.call(STYLES, requestedStyle)
+      ? requestedStyle
+      : 'essential';
+    let modelLoaded = false;
+
+    function updateChipUI(styleKey) {
+      chips.forEach((chip) => {
+        const isActive = chip.dataset.style === styleKey;
+        chip.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      });
+    }
+
+    function applyStyle(styleKey) {
+      if (!Object.prototype.hasOwnProperty.call(STYLES, styleKey)) return;
+      activeStyle = styleKey;
+      updateChipUI(styleKey);
+
+      const url = new URL(window.location.href);
+      url.searchParams.set('style', styleKey);
+      window.history.replaceState({}, '', url);
+
+      if (!modelLoaded || !viewer.model) {
+        statusText.textContent = `Selected ${STYLES[styleKey].label} — loading room...`;
+        return;
+      }
+
+      const palette = STYLES[styleKey];
+      for (const material of viewer.model.materials) {
+        const hex = palette[material.name];
+        if (hex) {
+          material.pbrMetallicRoughness.setBaseColorFactor(hexToLinearRgba(hex));
+        }
+      }
+      statusText.textContent = `${palette.label} finish applied. Drag to rotate or pinch to zoom.`;
+      if (typeof applyCompareStyle === 'function') {
+        applyCompareStyle();
+      }
+    }
+
+    chips.forEach((chip) => {
+      chip.addEventListener('click', () => applyStyle(chip.dataset.style));
+    });
+
+    updateChipUI(activeStyle);
+
+    viewer.addEventListener('load', () => {
+      modelLoaded = true;
+      applyStyle(activeStyle);
+    });
+
+    viewer.addEventListener('error', () => {
+      statusText.textContent = 'Could not load 3D room model.';
+    });
+
+    // ---- Live Compare / Split-Screen Phasing Mode ----
+    const STYLE_EFFECTS = {
+      essential: {
+        filter: 'brightness(1.06) contrast(0.96) saturate(0.88) sepia(0.14)',
+        tint: 'linear-gradient(180deg, rgba(242,239,233,0.48) 0%, rgba(201,183,156,0.52) 100%)',
+        sheen: 'radial-gradient(circle at 50% 60%, rgba(122,139,153,0.28), transparent 65%)',
+      },
+      signature: {
+        filter: 'brightness(0.98) contrast(1.08) saturate(1.06) sepia(0.22)',
+        tint: 'linear-gradient(180deg, rgba(232,220,200,0.42) 0%, rgba(140,110,85,0.58) 100%)',
+        sheen: 'radial-gradient(circle at 50% 60%, rgba(78,93,74,0.34), transparent 65%)',
+      },
+      luxury: {
+        filter: 'brightness(0.88) contrast(1.22) saturate(1.12) sepia(0.10)',
+        tint: 'linear-gradient(180deg, rgba(216,207,196,0.30) 0%, rgba(46,42,39,0.72) 100%)',
+        sheen: 'radial-gradient(circle at 50% 62%, rgba(107,45,58,0.46), transparent 62%)',
+      },
+    };
+
+    const PART_LABELS = {
+      full: 'Full Room',
+      floor: 'Floor',
+      walls: 'Walls',
+      sofa: 'Sofa',
+    };
+
+    const PART_MASKS = {
+      full: 'none',
+      floor: 'linear-gradient(to bottom, transparent 42%, rgba(0,0,0,0.9) 62%, #000 100%)',
+      walls: 'linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.92) 48%, transparent 68%)',
+      sofa: 'radial-gradient(ellipse 52% 38% at 50% 60%, #000 45%, transparent 92%)',
+    };
+
+    const mode3DBtn = document.getElementById('mode3DBtn');
+    const modeCompareBtn = document.getElementById('modeCompareBtn');
+    const compareStage = document.getElementById('compareStage');
+    const compareControls = document.getElementById('compareControls');
+    const compareEmpty = document.getElementById('compareEmpty');
+    const compareToolbar = document.getElementById('compareToolbar');
+    const compareDivider = document.getElementById('compareDivider');
+    const compareHandle = document.getElementById('compareHandle');
+    const styledLayer = document.getElementById('styledLayer');
+    const styledMask = document.getElementById('styledMask');
+    const styledTint = document.getElementById('styledTint');
+    const styledSheen = document.getElementById('styledSheen');
+    const origVideo = document.getElementById('origVideo');
+    const styledVideo = document.getElementById('styledVideo');
+    const origImg = document.getElementById('origImg');
+    const styledImg = document.getElementById('styledImg');
+    const labelRight = document.getElementById('labelRight');
+    const startCamBtn = document.getElementById('startCamBtn');
+    const snapBtn = document.getElementById('snapBtn');
+    const stopCamBtn = document.getElementById('stopCamBtn');
+    const compareCaptureInput = document.getElementById('compareCaptureInput');
+    const camError = document.getElementById('camError');
+    const compareNote = document.getElementById('compareNote');
+
+    const splitBtn = document.getElementById('splitBtn');
+    const origOnlyBtn = document.getElementById('origOnlyBtn');
+    const styledOnlyBtn = document.getElementById('styledOnlyBtn');
+    const phaseBtn = document.getElementById('phaseBtn');
+    const partChips = Array.from(document.querySelectorAll('.mini-chip[data-part]'));
+
+    let splitPct = 50;
+    let activePart = 'full';
+    let mediaStream = null;
+    let currentPhotoUrl = null;
+    let snappedFile = null;
+    let phasing = false;
+    let phaseRaf = null;
+    let phaseStart = 0;
+
+    function applyCompareStyle() {
+      const fx = STYLE_EFFECTS[activeStyle] || STYLE_EFFECTS.essential;
+      styledVideo.style.filter = fx.filter;
+      styledImg.style.filter = fx.filter;
+      styledTint.style.background = fx.tint;
+      styledSheen.style.background = fx.sheen;
+      const mask = PART_MASKS[activePart] || 'none';
+      styledMask.style.webkitMaskImage = mask;
+      styledMask.style.maskImage = mask;
+      labelRight.textContent = `${STYLES[activeStyle].label} · ${PART_LABELS[activePart]}`;
+    }
+
+    function setSplit(pct, source = 'manual') {
+      splitPct = Math.max(0, Math.min(100, pct));
+      styledLayer.style.clipPath = `inset(0 0 0 ${splitPct}%)`;
+      compareDivider.style.left = `${splitPct}%`;
+      compareHandle.setAttribute('aria-valuenow', String(Math.round(splitPct)));
+
+      if (source !== 'phase') {
+        splitBtn.setAttribute('aria-pressed', String(Math.abs(splitPct - 50) < 1 && !phasing));
+        origOnlyBtn.setAttribute('aria-pressed', String(splitPct >= 99 && !phasing));
+        styledOnlyBtn.setAttribute('aria-pressed', String(splitPct <= 1 && !phasing));
+      }
+    }
+
+    function stopPhase() {
+      phasing = false;
+      phaseBtn.setAttribute('aria-pressed', 'false');
+      if (phaseRaf) {
+        cancelAnimationFrame(phaseRaf);
+        phaseRaf = null;
+      }
+    }
+
+    function tickPhase(ts) {
+      if (!phasing) return;
+      if (!phaseStart) phaseStart = ts;
+      const elapsed = (ts - phaseStart) / 1000;
+      const wave = 50 + 44 * Math.sin(elapsed * 1.4);
+      setSplit(wave, 'phase');
+      phaseRaf = requestAnimationFrame(tickPhase);
+    }
+
+    function startPhase() {
+      if (phasing) {
+        stopPhase();
+        return;
+      }
+      phasing = true;
+      phaseStart = 0;
+      phaseBtn.setAttribute('aria-pressed', 'true');
+      splitBtn.setAttribute('aria-pressed', 'false');
+      origOnlyBtn.setAttribute('aria-pressed', 'false');
+      styledOnlyBtn.setAttribute('aria-pressed', 'false');
+      phaseRaf = requestAnimationFrame(tickPhase);
+    }
+
+    function setMode(mode) {
+      const isCompare = mode === 'compare';
+      mode3DBtn.setAttribute('aria-pressed', String(!isCompare));
+      modeCompareBtn.setAttribute('aria-pressed', String(isCompare));
+      viewer.classList.toggle('hidden', isCompare);
+      compareStage.classList.toggle('hidden', !isCompare);
+      compareControls.classList.toggle('hidden', !isCompare);
+      if (isCompare) {
+        applyCompareStyle();
+        setSplit(splitPct);
+      } else {
+        stopPhase();
+      }
+    }
+
+    mode3DBtn.addEventListener('click', () => setMode('3d'));
+    modeCompareBtn.addEventListener('click', () => setMode('compare'));
+
+    splitBtn.addEventListener('click', () => { stopPhase(); setSplit(50); });
+    origOnlyBtn.addEventListener('click', () => { stopPhase(); setSplit(100); });
+    styledOnlyBtn.addEventListener('click', () => { stopPhase(); setSplit(0); });
+    phaseBtn.addEventListener('click', startPhase);
+
+    partChips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        activePart = chip.dataset.part;
+        partChips.forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
+        applyCompareStyle();
+      });
+    });
+
+    // Pointer / touch dragging on divider
+    let dragging = false;
+    function updateSplitFromPointer(clientX) {
+      const rect = compareStage.getBoundingClientRect();
+      if (!rect.width) return;
+      const pct = ((clientX - rect.left) / rect.width) * 100;
+      setSplit(pct);
+    }
+
+    compareStage.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.compare-toolbar') || e.target.closest('.compare-empty')) return;
+      stopPhase();
+      dragging = true;
+      if (compareStage.setPointerCapture) {
+        try { compareStage.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      updateSplitFromPointer(e.clientX);
+    });
+
+    compareStage.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      updateSplitFromPointer(e.clientX);
+    });
+
+    function endDrag(e) {
+      dragging = false;
+      if (compareStage.releasePointerCapture) {
+        try { compareStage.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+    }
+    compareStage.addEventListener('pointerup', endDrag);
+    compareStage.addEventListener('pointercancel', endDrag);
+
+    compareHandle.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') { stopPhase(); setSplit(splitPct - 5); }
+      if (e.key === 'ArrowRight') { stopPhase(); setSplit(splitPct + 5); }
+    });
+
+    function stopCamera() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+      }
+      origVideo.srcObject = null;
+      styledVideo.srcObject = null;
+      origVideo.classList.add('hidden');
+      styledVideo.classList.add('hidden');
+      snapBtn.classList.add('hidden');
+      stopCamBtn.classList.add('hidden');
+      if (!currentPhotoUrl) {
+        compareEmpty.classList.remove('hidden');
+        compareToolbar.classList.add('hidden');
+      }
+    }
+
+    function showPhoto(url, noteText) {
+      stopCamera();
+      if (currentPhotoUrl && currentPhotoUrl !== url) {
+        URL.revokeObjectURL(currentPhotoUrl);
+      }
+      currentPhotoUrl = url;
+      origImg.src = url;
+      styledImg.src = url;
+      origImg.classList.remove('hidden');
+      styledImg.classList.remove('hidden');
+      compareEmpty.classList.add('hidden');
+      compareToolbar.classList.remove('hidden');
+      snapBtn.classList.add('hidden');
+      stopCamBtn.classList.add('hidden');
+      applyCompareStyle();
+      setSplit(50);
+      if (noteText) compareNote.textContent = noteText;
+    }
+
+    startCamBtn.addEventListener('click', async () => {
+      camError.classList.add('hidden');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        camError.textContent = 'Live camera needs HTTPS and browser camera support. Use "Take / Upload Photo" below instead.';
+        camError.classList.remove('hidden');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false,
+        });
+        mediaStream = stream;
+        origImg.classList.add('hidden');
+        styledImg.classList.add('hidden');
+        origVideo.srcObject = stream;
+        styledVideo.srcObject = stream;
+        origVideo.classList.remove('hidden');
+        styledVideo.classList.remove('hidden');
+        compareEmpty.classList.add('hidden');
+        compareToolbar.classList.remove('hidden');
+        snapBtn.classList.remove('hidden');
+        stopCamBtn.classList.remove('hidden');
+        applyCompareStyle();
+        setSplit(50);
+        compareNote.textContent = 'Live camera active. Drag the divider or tap Auto Phase, and switch styles or parts anytime.';
+      } catch (err) {
+        camError.textContent = 'Camera access was blocked or unavailable. Use "Take / Upload Photo" instead.';
+        camError.classList.remove('hidden');
+      }
+    });
+
+    stopCamBtn.addEventListener('click', () => {
+      stopCamera();
+      compareNote.textContent = 'Camera stopped. Tap Start Live Camera or take a photo anytime.';
+    });
+
+    snapBtn.addEventListener('click', () => {
+      if (!origVideo.videoWidth) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = origVideo.videoWidth;
+      canvas.height = origVideo.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(origVideo, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        snappedFile = blob.size <= MAX_PHOTO_BYTES
+          ? new File([blob], 'captured-room.jpg', { type: 'image/jpeg' })
+          : null;
+        showPhoto(
+          url,
+          snappedFile
+            ? 'Frame captured. It will be attached automatically when you save this look.'
+            : 'Frame captured for comparison. Drag the divider or switch styles/parts anytime.'
+        );
+      }, 'image/jpeg', 0.88);
+    });
+
+    compareCaptureInput.addEventListener('change', () => {
+      const file = compareCaptureInput.files && compareCaptureInput.files[0];
+      if (!file) return;
+      if (['image/jpeg', 'image/png'].includes(file.type) && file.size <= MAX_PHOTO_BYTES) {
+        snappedFile = file;
+      } else {
+        snappedFile = null;
+      }
+      const url = URL.createObjectURL(file);
+      showPhoto(
+        url,
+        snappedFile
+          ? 'Photo loaded. It will be attached automatically when you save this look.'
+          : 'Photo loaded for comparison. Drag the divider or switch styles/parts anytime.'
+      );
+      compareCaptureInput.value = '';
+    });
+
+    window.addEventListener('beforeunload', () => {
+      stopPhase();
+      stopCamera();
+      if (currentPhotoUrl) URL.revokeObjectURL(currentPhotoUrl);
+    });
+
+    applyCompareStyle();
+
+    const PHONE_REGEX = /^[6-9]\d{9}$/;
+    const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+    const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png'];
+
+    const boqLength = document.getElementById('boqLength');
+    const boqWidth = document.getElementById('boqWidth');
+    const boqTileSize = document.getElementById('boqTileSize');
+    const boqWastage = document.getElementById('boqWastage');
+    const boqAreaOut = document.getElementById('boqAreaOut');
+    const boqTilesOut = document.getElementById('boqTilesOut');
+    const boqSkirtingOut = document.getElementById('boqSkirtingOut');
+    let lastBoqNote = '';
+
+    function updateBoq() {
+      const length = parseFloat(boqLength.value);
+      const width = parseFloat(boqWidth.value);
+      const wastagePct = parseFloat(boqWastage.value);
+      const [twMm, thMm] = boqTileSize.value.split('x').map(Number);
+
+      if (!Number.isFinite(length) || length <= 0 || !Number.isFinite(width) || width <= 0) {
+        boqAreaOut.textContent = '—';
+        boqTilesOut.textContent = '—';
+        boqSkirtingOut.textContent = '—';
+        lastBoqNote = '';
+        return;
+      }
+
+      const wastage = Number.isFinite(wastagePct) && wastagePct >= 0 ? wastagePct / 100 : 0.1;
+      const area = length * width;
+      const tileArea = (twMm / 1000) * (thMm / 1000);
+      const tiles = Math.ceil((area * (1 + wastage)) / tileArea);
+      const skirting = Math.max(0, 2 * (length + width) - 0.9);
+
+      boqAreaOut.textContent = `${area.toFixed(2)} m²`;
+      boqTilesOut.textContent = `${tiles} tiles`;
+      boqSkirtingOut.textContent = `${skirting.toFixed(2)} m`;
+
+      lastBoqNote = `Approx. for ${length}m × ${width}m (${twMm}×${thMm} mm, ${Math.round(wastage * 100)}% wastage): area ${area.toFixed(2)} m², ${tiles} tiles, skirting ${skirting.toFixed(2)} m`;
+    }
+
+    [boqLength, boqWidth, boqTileSize, boqWastage].forEach((el) => {
+      el.addEventListener('input', updateBoq);
+      el.addEventListener('change', updateBoq);
+    });
+
+    const leadForm = document.getElementById('leadForm');
+    const phoneInput = document.getElementById('phoneInput');
+    const nameInput = document.getElementById('nameInput');
+    const photoInput = document.getElementById('photoInput');
+    const formError = document.getElementById('formError');
+    const submitBtn = document.getElementById('submitBtn');
+    const leadSuccess = document.getElementById('leadSuccess');
+    const whatsappLink = document.getElementById('whatsappLink');
+
+    function showError(msg) {
+      formError.textContent = msg;
+      formError.classList.remove('hidden');
+    }
+
+    function clearError() {
+      formError.textContent = '';
+      formError.classList.add('hidden');
+    }
+
+    leadForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      clearError();
+
+      const phone = phoneInput.value.trim();
+      const name = nameInput.value.trim();
+      const photoFile = (photoInput.files && photoInput.files[0]) ? photoInput.files[0] : snappedFile;
+
+      if (!PHONE_REGEX.test(phone)) {
+        showError('Enter a valid 10-digit Indian mobile number starting with 6–9.');
+        phoneInput.focus();
+        return;
+      }
+
+      if (photoFile) {
+        if (!ALLOWED_PHOTO_TYPES.includes(photoFile.type)) {
+          showError('Please upload a JPG or PNG image.');
+          photoInput.focus();
+          return;
+        }
+        if (photoFile.size > MAX_PHOTO_BYTES) {
+          showError('Photo must be 5 MB or smaller.');
+          photoInput.focus();
+          return;
+        }
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Saving...';
+
+      const createdAt = new Date().toISOString();
+
+      try {
+        let fetchOptions;
+        if (photoFile) {
+          const formData = new FormData();
+          formData.append('phone', phone);
+          formData.append('name', name);
+          formData.append('style', activeStyle);
+          formData.append('room', 'living-room-3bhk');
+          formData.append('createdAt', createdAt);
+          if (lastBoqNote) formData.append('boqNote', lastBoqNote);
+          formData.append('photo', photoFile);
+          fetchOptions = { method: 'POST', body: formData };
+        } else {
+          const payload = {
+            phone,
+            name,
+            style: activeStyle,
+            room: 'living-room-3bhk',
+            createdAt,
+          };
+          if (lastBoqNote) payload.boqNote = lastBoqNote;
+          fetchOptions = {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          };
+        }
+
+        const res = await fetch('/api/leads', fetchOptions);
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          showError(data.error || 'Could not save your details. Please try again.');
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Save this look';
+          return;
+        }
+
+        whatsappLink.href = data.whatsappUrl;
+        leadForm.classList.add('hidden');
+        leadSuccess.classList.remove('hidden');
+      } catch (err) {
+        showError('Network error. Please check your connection and try again.');
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Save this look';
+      }
+    });
+  </script>
+</body>
+</html>

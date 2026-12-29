@@ -1,0 +1,16 @@
+{
+  "name": "room-preview-mvp",
+  "version": "1.0.0",
+  "description": "3BHK living room 3D finish preview MVP",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "multer": "^2.5.0"
+  }
+}

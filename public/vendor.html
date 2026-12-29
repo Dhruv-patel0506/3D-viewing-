@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vendor Leads Inbox — Room Preview</title>
+  <style>
+    :root {
+      --bg: #f6f4f0;
+      --surface: #ffffff;
+      --text: #1f1d1a;
+      --muted: #66615a;
+      --border: #ddd6cb;
+      --accent: #1f1d1a;
+      --green: #1f8a4c;
+      --danger: #b42318;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .pin-card {
+      max-width: 380px;
+      margin: 48px auto 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.05);
+    }
+
+    .pin-card h2 {
+      margin: 0 0 8px;
+      font-size: 1.2rem;
+    }
+
+    .pin-card p {
+      margin: 0 0 16px;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .pin-input {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-size: 1rem;
+      margin-bottom: 12px;
+      letter-spacing: 0.14em;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 9px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.88rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      border-color: var(--accent);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-full {
+      width: 100%;
+      padding: 11px 16px;
+    }
+
+    .btn-whatsapp {
+      background: var(--green);
+      border-color: var(--green);
+      color: #ffffff;
+    }
+
+    .error {
+      color: var(--danger);
+      font-size: 0.88rem;
+      margin: 0 0 12px;
+    }
+
+    .inbox-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .inbox-count {
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .empty-state {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    /* Mobile-first cards */
+    .leads-cards {
+      display: grid;
+      gap: 12px;
+    }
+
+    .lead-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+    }
+
+    .lead-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .lead-phone {
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .lead-name {
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .lead-meta {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    .lead-note {
+      font-size: 0.82rem;
+      color: var(--text);
+      background: #faf8f5;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin: 8px 0;
+      line-height: 1.4;
+    }
+
+    .photo-link {
+      color: #1d4ed8;
+      font-weight: 600;
+      font-size: 0.86rem;
+      text-decoration: underline;
+    }
+
+    .style-badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #efeae2;
+      color: var(--text);
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: capitalize;
+    }
+
+    .status-select {
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      font-size: 0.9rem;
+      color: var(--text);
+    }
+
+    .lead-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .save-note {
+      font-size: 0.8rem;
+      color: var(--green);
+      margin-left: 6px;
+    }
+
+    /* Table hidden on narrow screens */
+    .table-wrap {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 760px;
+    }
+
+    th,
+    td {
+      padding: 12px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.92rem;
+      vertical-align: middle;
+    }
+
+    th {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      background: #faf8f5;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .row-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    @media (min-width: 768px) {
+      .leads-cards {
+        display: none;
+      }
+
+      .table-wrap {
+        display: block;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Vendor Leads Inbox</h1>
+    <div class="header-actions">
+      <a class="btn" href="/room.html">Room Viewer</a>
+      <button type="button" class="btn hidden" id="logoutBtn">Lock</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="pin-card" id="pinSection">
+      <h2>Enter vendor PIN</h2>
+      <p>Sign in to view leads and update showroom visit statuses.</p>
+      <form id="pinForm">
+        <input
+          id="pinInput"
+          class="pin-input"
+          type="password"
+          inputmode="numeric"
+          placeholder="PIN"
+          autocomplete="off"
+          required
+        />
+        <p class="error hidden" id="pinError" role="alert"></p>
+        <button type="submit" class="btn btn-primary btn-full" id="pinSubmitBtn">Unlock inbox</button>
+      </form>
+    </section>
+
+    <section id="inboxSection" class="hidden">
+      <div class="inbox-bar">
+        <span class="inbox-count" id="leadCount">0 leads</span>
+        <button type="button" class="btn" id="refreshBtn">Refresh</button>
+      </div>
+      <p class="error hidden" id="inboxError" role="alert"></p>
+
+      <div class="empty-state hidden" id="emptyState">
+        No leads yet. Share your room preview link to start capturing inquiries.
+      </div>
+
+      <div class="leads-cards" id="leadsCards"></div>
+
+      <div class="table-wrap" id="leadsTableWrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Phone</th>
+              <th>Name</th>
+              <th>Style</th>
+              <th>Status</th>
+              <th>Notes & Photo</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="leadsTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const STATUS_OPTIONS = ['new', 'called', 'visited', 'won', 'lost'];
+
+    // Kept in memory only (never stored in localStorage or URL)
+    let vendorPin = '';
+
+    const pinSection = document.getElementById('pinSection');
+    const pinForm = document.getElementById('pinForm');
+    const pinInput = document.getElementById('pinInput');
+    const pinError = document.getElementById('pinError');
+    const pinSubmitBtn = document.getElementById('pinSubmitBtn');
+    const inboxSection = document.getElementById('inboxSection');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const leadCount = document.getElementById('leadCount');
+    const inboxError = document.getElementById('inboxError');
+    const emptyState = document.getElementById('emptyState');
+    const leadsCards = document.getElementById('leadsCards');
+    const leadsTableWrap = document.getElementById('leadsTableWrap');
+    const leadsTableBody = document.getElementById('leadsTableBody');
+
+    function formatTime(iso) {
+      const date = new Date(iso);
+      if (Number.isNaN(date.getTime())) return '—';
+      return date.toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    function createStatusSelect(lead, onChangeNote) {
+      const select = document.createElement('select');
+      select.className = 'status-select';
+      select.setAttribute('aria-label', `Status for ${lead.phone}`);
+
+      STATUS_OPTIONS.forEach((opt) => {
+        const option = document.createElement('option');
+        option.value = opt;
+        option.textContent = opt.charAt(0).toUpperCase() + opt.slice(1);
+        if ((lead.status || 'new') === opt) option.selected = true;
+        select.appendChild(option);
+      });
+
+      select.addEventListener('change', async () => {
+        const nextStatus = select.value;
+        const previousStatus = lead.status || 'new';
+        select.disabled = true;
+        inboxError.classList.add('hidden');
+
+        try {
+          const res = await fetch(`/api/vendor/leads/${encodeURIComponent(lead.id)}`, {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-vendor-pin': vendorPin,
+            },
+            body: JSON.stringify({ status: nextStatus }),
+          });
+
+          if (res.status === 401) {
+            lockInbox('Session expired or PIN rejected.');
+            return;
+          }
+
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || 'Could not update status.');
+          }
+
+          lead.status = data.lead.status;
+          if (onChangeNote) {
+            onChangeNote.textContent = 'Saved';
+            setTimeout(() => {
+              if (onChangeNote.textContent === 'Saved') onChangeNote.textContent = '';
+            }, 1500);
+          }
+          // Sync matching selects between mobile card & desktop table views
+          document.querySelectorAll(`select[data-lead-id="${CSS.escape(lead.id)}"]`).forEach((el) => {
+            el.value = lead.status;
+          });
+        } catch (err) {
+          select.value = previousStatus;
+          inboxError.textContent = err.message || 'Failed to update status.';
+          inboxError.classList.remove('hidden');
+        } finally {
+          select.disabled = false;
+        }
+      });
+
+      select.dataset.leadId = lead.id;
+      return select;
+    }
+
+    function createActionLinks(lead) {
+      const wa = document.createElement('a');
+      wa.className = 'btn btn-whatsapp';
+      wa.href = `https://wa.me/91${encodeURIComponent(lead.phone || '')}`;
+      wa.target = '_blank';
+      wa.rel = 'noopener noreferrer';
+      wa.textContent = 'WhatsApp';
+
+      const room = document.createElement('a');
+      room.className = 'btn';
+      room.href = `/room.html?style=${encodeURIComponent(lead.style || 'essential')}`;
+      room.target = '_blank';
+      room.rel = 'noopener noreferrer';
+      room.textContent = 'Open room';
+
+      return { wa, room };
+    }
+
+    function renderLeads(leads) {
+      leadCount.textContent = `${leads.length} ${leads.length === 1 ? 'lead' : 'leads'}`;
+      leadsCards.innerHTML = '';
+      leadsTableBody.innerHTML = '';
+
+      if (leads.length === 0) {
+        emptyState.classList.remove('hidden');
+        leadsCards.classList.add('hidden');
+        leadsTableWrap.classList.add('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      leadsCards.classList.remove('hidden');
+      leadsTableWrap.classList.remove('hidden');
+
+      leads.forEach((lead) => {
+        // Card view (narrow screens)
+        const card = document.createElement('article');
+        card.className = 'lead-card';
+
+        const top = document.createElement('div');
+        top.className = 'lead-card-top';
+
+        const idWrap = document.createElement('div');
+        const phoneEl = document.createElement('div');
+        phoneEl.className = 'lead-phone';
+        phoneEl.textContent = lead.phone || '';
+        const nameEl = document.createElement('div');
+        nameEl.className = 'lead-name';
+        nameEl.textContent = lead.name || 'No name';
+        idWrap.append(phoneEl, nameEl);
+
+        const badge = document.createElement('span');
+        badge.className = 'style-badge';
+        badge.textContent = lead.style || '';
+
+        top.append(idWrap, badge);
+
+        const meta = document.createElement('div');
+        meta.className = 'lead-meta';
+        meta.textContent = formatTime(lead.createdAt);
+
+        const cardNote = document.createElement('span');
+        cardNote.className = 'save-note';
+        const cardSelect = createStatusSelect(lead, cardNote);
+
+        const statusRow = document.createElement('div');
+        statusRow.append(cardSelect, cardNote);
+
+        const actions = document.createElement('div');
+        actions.className = 'lead-actions';
+        const { wa: cardWa, room: cardRoom } = createActionLinks(lead);
+        actions.append(cardWa, cardRoom);
+
+        card.append(top, meta, statusRow);
+        if (lead.boqNote) {
+          const noteEl = document.createElement('div');
+          noteEl.className = 'lead-note';
+          noteEl.textContent = lead.boqNote;
+          card.appendChild(noteEl);
+        }
+        if (typeof lead.photo === 'string' && lead.photo.startsWith('/uploads/')) {
+          const pLink = document.createElement('a');
+          pLink.className = 'photo-link';
+          pLink.href = lead.photo;
+          pLink.target = '_blank';
+          pLink.rel = 'noopener noreferrer';
+          pLink.textContent = 'View photo';
+          actions.appendChild(pLink);
+        }
+        card.appendChild(actions);
+        leadsCards.appendChild(card);
+
+        // Table view (wide screens)
+        const tr = document.createElement('tr');
+
+        const tdTime = document.createElement('td');
+        tdTime.textContent = formatTime(lead.createdAt);
+
+        const tdPhone = document.createElement('td');
+        tdPhone.textContent = lead.phone || '';
+
+        const tdName = document.createElement('td');
+        tdName.textContent = lead.name || '—';
+
+        const tdStyle = document.createElement('td');
+        const tBadge = document.createElement('span');
+        tBadge.className = 'style-badge';
+        tBadge.textContent = lead.style || '';
+        tdStyle.appendChild(tBadge);
+
+        const tdStatus = document.createElement('td');
+        const tNote = document.createElement('span');
+        tNote.className = 'save-note';
+        tdStatus.append(createStatusSelect(lead, tNote), tNote);
+
+        const tdDetails = document.createElement('td');
+        if (lead.boqNote) {
+          const nDiv = document.createElement('div');
+          nDiv.style.fontSize = '0.82rem';
+          nDiv.textContent = lead.boqNote;
+          tdDetails.appendChild(nDiv);
+        }
+        if (typeof lead.photo === 'string' && lead.photo.startsWith('/uploads/')) {
+          const tpLink = document.createElement('a');
+          tpLink.className = 'photo-link';
+          tpLink.href = lead.photo;
+          tpLink.target = '_blank';
+          tpLink.rel = 'noopener noreferrer';
+          tpLink.textContent = 'View photo';
+          tdDetails.appendChild(tpLink);
+        }
+        if (!lead.boqNote && !(typeof lead.photo === 'string' && lead.photo.startsWith('/uploads/'))) {
+          tdDetails.textContent = '—';
+        }
+
+        const tdActions = document.createElement('td');
+        const rowActions = document.createElement('div');
+        rowActions.className = 'row-actions';
+        const { wa: tblWa, room: tblRoom } = createActionLinks(lead);
+        rowActions.append(tblWa, tblRoom);
+        tdActions.appendChild(rowActions);
+
+        tr.append(tdTime, tdPhone, tdName, tdStyle, tdStatus, tdDetails, tdActions);
+        leadsTableBody.appendChild(tr);
+      });
+    }
+
+    function lockInbox(message) {
+      vendorPin = '';
+      pinInput.value = '';
+      inboxSection.classList.add('hidden');
+      logoutBtn.classList.add('hidden');
+      pinSection.classList.remove('hidden');
+      if (message) {
+        pinError.textContent = message;
+        pinError.classList.remove('hidden');
+      } else {
+        pinError.classList.add('hidden');
+      }
+    }
+
+    async function loadLeads() {
+      inboxError.classList.add('hidden');
+      const res = await fetch('/api/vendor/leads', {
+        headers: { 'x-vendor-pin': vendorPin },
+      });
+      if (res.status === 401) {
+        lockInbox('Wrong PIN. Please try again.');
+        return false;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Could not load leads.');
+      }
+      renderLeads(Array.isArray(data.leads) ? data.leads : []);
+      return true;
+    }
+
+    pinForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      pinError.classList.add('hidden');
+      const candidate = pinInput.value.trim();
+      if (!candidate) {
+        pinError.textContent = 'Enter your PIN.';
+        pinError.classList.remove('hidden');
+        return;
+      }
+
+      vendorPin = candidate;
+      pinSubmitBtn.disabled = true;
+      pinSubmitBtn.textContent = 'Checking...';
+
+      try {
+        const ok = await loadLeads();
+        if (ok) {
+          pinSection.classList.add('hidden');
+          inboxSection.classList.remove('hidden');
+          logoutBtn.classList.remove('hidden');
+          pinInput.value = '';
+        }
+      } catch (err) {
+        lockInbox(err.message || 'Network error.');
+      } finally {
+        pinSubmitBtn.disabled = false;
+        pinSubmitBtn.textContent = 'Unlock inbox';
+      }
+    });
+
+    refreshBtn.addEventListener('click', () => {
+      loadLeads().catch((err) => {
+        inboxError.textContent = err.message || 'Failed to refresh.';
+        inboxError.classList.remove('hidden');
+      });
+    });
+
+    logoutBtn.addEventListener('click', () => lockInbox(''));
+  </script>
+</body>
+</html>
