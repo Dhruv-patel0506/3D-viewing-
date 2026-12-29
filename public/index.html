@@ -2,73 +2,160 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Room Preview</title>
   <style>
+    :root {
+      --bg: #141311;
+      --bar: #1b1a18;
+      --text: #f6f4f0;
+      --muted: #9e978c;
+      --border: #2e2c28;
+      --accent: #e7c98f;
+    }
+
     * {
       box-sizing: border-box;
     }
 
+    html,
     body {
       margin: 0;
-      min-height: 100vh;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100%;
+    }
+
+    .top-bar {
       display: flex;
       align-items: center;
-      justify-content: center;
-      padding: 24px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #f6f4f0;
-      color: #1f1d1a;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--bar);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
     }
 
-    .card {
-      max-width: 440px;
+    .brand {
+      font-weight: 700;
+      font-size: 0.96rem;
+      letter-spacing: 0.01em;
+    }
+
+    .top-meta {
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    #appFrame {
+      flex: 1;
       width: 100%;
-      background: #ffffff;
-      border: 1px solid #ddd6cb;
-      border-radius: 16px;
-      padding: 28px 24px;
-      text-align: center;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+      border: 0;
+      background: #f6f4f0;
     }
 
-    h1 {
-      margin: 0 0 10px;
-      font-size: 1.6rem;
+    .bottom-nav {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      background: var(--bar);
+      border-top: 1px solid var(--border);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      flex-shrink: 0;
     }
 
-    p {
-      margin: 0 0 22px;
-      color: #66615a;
-      line-height: 1.5;
-    }
-
-    .cta {
-      display: inline-block;
-      padding: 12px 24px;
-      border-radius: 999px;
-      background: #1f1d1a;
-      color: #ffffff;
-      text-decoration: none;
+    .nav-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 9px 4px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.7rem;
       font-weight: 600;
-      font-size: 1rem;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
     }
 
-    .cta:hover {
-      background: #33302b;
+    .nav-btn .ico {
+      font-size: 1.05rem;
+      line-height: 1;
+    }
+
+    .nav-btn[aria-pressed="true"] {
+      color: var(--accent);
     }
   </style>
 </head>
 <body>
-  <main class="card">
-    <h1>Room Preview</h1>
-    <p>Explore a sample 3BHK living room in 3D and compare three curated finish styles.</p>
-    <a class="cta" href="/room.html">See my room</a>
-    <p style="margin:14px 0 0;font-size:0.9rem;display:flex;flex-direction:column;gap:8px">
-      <a href="/demo.html" style="color:#1f1d1a;font-weight:600">Workflow demo (exploded blocks)</a>
-      <a href="/detect.html" style="color:#1f1d1a;font-weight:600">Live object detection (on-device AI)</a>
-      <a href="/walkthrough.html" style="color:#1f1d1a;font-weight:600">Hologram joystick walkthrough &amp; capture</a>
-    </p>
-  </main>
+  <div class="app-shell">
+    <div class="top-bar">
+      <span class="brand">Room Preview</span>
+      <span class="top-meta" id="activeLabel">3D Room &amp; Live Compare</span>
+    </div>
+
+    <iframe
+      id="appFrame"
+      src="/room.html"
+      title="Room Preview App"
+      allow="camera; microphone; fullscreen; autoplay"
+    ></iframe>
+
+    <nav class="bottom-nav" aria-label="App sections">
+      <button type="button" class="nav-btn" data-src="/room.html" data-title="3D Room &amp; Live Compare" aria-pressed="true">
+        <span class="ico" aria-hidden="true">🏠</span>
+        <span>3D Room</span>
+      </button>
+      <button type="button" class="nav-btn" data-src="/detect.html" data-title="Live AI Detection + NLP" aria-pressed="false">
+        <span class="ico" aria-hidden="true">🎯</span>
+        <span>Detect</span>
+      </button>
+      <button type="button" class="nav-btn" data-src="/walkthrough.html" data-title="Hologram Joystick 3D" aria-pressed="false">
+        <span class="ico" aria-hidden="true">🕹️</span>
+        <span>Joystick</span>
+      </button>
+      <button type="button" class="nav-btn" data-src="/demo.html" data-title="Exploded Flow Demo" aria-pressed="false">
+        <span class="ico" aria-hidden="true">🧩</span>
+        <span>Demo</span>
+      </button>
+      <button type="button" class="nav-btn" data-src="/vendor.html" data-title="Vendor Leads Inbox" aria-pressed="false">
+        <span class="ico" aria-hidden="true">📥</span>
+        <span>Inbox</span>
+      </button>
+    </nav>
+  </div>
+
+  <script>
+    const appFrame = document.getElementById('appFrame');
+    const activeLabel = document.getElementById('activeLabel');
+    const navButtons = Array.from(document.querySelectorAll('.nav-btn[data-src]'));
+
+    function switchTab(btn) {
+      const targetSrc = btn.dataset.src;
+      if (!targetSrc) return;
+      if (appFrame.getAttribute('src') !== targetSrc) {
+        appFrame.setAttribute('src', targetSrc);
+      }
+      activeLabel.textContent = btn.dataset.title || '';
+      navButtons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    }
+
+    navButtons.forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn));
+    });
+  </script>
 </body>
 </html>

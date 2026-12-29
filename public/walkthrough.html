@@ -400,6 +400,10 @@
   </main>
 
   <script type="module">
+    if (window.self !== window.top) {
+      const hdr = document.querySelector('header');
+      if (hdr) hdr.style.display = 'none';
+    }
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 

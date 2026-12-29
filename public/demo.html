@@ -571,6 +571,10 @@
   </main>
 
   <script>
+    if (window.self !== window.top) {
+      const hdr = document.querySelector('header');
+      if (hdr) hdr.style.display = 'none';
+    }
     const SCALE = 44; // 1 meter = 44 px in CSS 3D isometric space
     const FAV_KEY = 'room_preview_demo_favs_v1';
 

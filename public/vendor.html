@@ -359,6 +359,10 @@
   </main>
 
   <script>
+    if (window.self !== window.top) {
+      const hdr = document.querySelector('header');
+      if (hdr) hdr.style.display = 'none';
+    }
     const STATUS_OPTIONS = ['new', 'called', 'visited', 'won', 'lost'];
 
     // Kept in memory only (never stored in localStorage or URL)

@@ -372,6 +372,10 @@
   </main>
 
   <script>
+    if (window.self !== window.top) {
+      const hdr = document.querySelector('header');
+      if (hdr) hdr.style.display = 'none';
+    }
     // Locked, high-contrast per-class colors (never mixed across types)
     const CLASS_COLORS = {
       couch: '#FF5A5F',
