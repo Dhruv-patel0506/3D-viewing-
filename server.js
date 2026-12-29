@@ -162,6 +162,8 @@ app.use(
 );
 app.use(express.static(path.join(__dirname, 'public')));
 
+app.get('/walkthough.html', (req, res) => res.redirect(301, '/walkthrough.html'));
+
 app.get('/api/health', (req, res) => {
   res.json({ ok: true });
 });
