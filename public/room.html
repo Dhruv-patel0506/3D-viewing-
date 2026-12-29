@@ -142,10 +142,49 @@
       left: 50%;
       width: 2px;
       transform: translateX(-1px);
-      background: rgba(255, 255, 255, 0.95);
-      box-shadow: 0 0 12px rgba(255, 255, 255, 0.75), 0 0 2px rgba(0, 0, 0, 0.6);
+      background: rgba(255, 255, 255, 0.96);
+      box-shadow: 0 0 14px rgba(255, 255, 255, 0.85), 0 0 2px rgba(0, 0, 0, 0.6);
       z-index: 6;
       pointer-events: none;
+    }
+
+    .compare-divider::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 2px;
+      width: 34px;
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0) 100%);
+      animation: beamPulse 2.2s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    @keyframes beamPulse {
+      0%, 100% { opacity: 0.35; }
+      50% { opacity: 0.95; }
+    }
+
+    @keyframes stylePhaseFlash {
+      0% { opacity: 0.92; }
+      50% { opacity: 0.35; }
+      100% { opacity: 0.55; }
+    }
+
+    .compare-tint.phase-flash {
+      animation: stylePhaseFlash 0.5s ease-out;
+    }
+
+    .compare-styled .compare-media {
+      transition: filter 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .compare-tint {
+      transition: background 0.45s ease, opacity 0.45s ease;
+    }
+
+    .compare-sheen {
+      transition: background 0.45s ease;
     }
 
     .compare-handle {
@@ -156,7 +195,7 @@
       width: 44px;
       height: 44px;
       border-radius: 50%;
-      background: rgba(255, 255, 255, 0.95);
+      background: rgba(255, 255, 255, 0.96);
       color: #1f1d1a;
       display: flex;
       align-items: center;
@@ -164,10 +203,16 @@
       font-size: 0.95rem;
       font-weight: 700;
       letter-spacing: 1px;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), 0 0 0 0 rgba(255, 255, 255, 0.55);
+      animation: handleGlow 2.4s ease-in-out infinite;
       pointer-events: auto;
       cursor: ew-resize;
       touch-action: none;
+    }
+
+    @keyframes handleGlow {
+      0%, 100% { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), 0 0 0 0 rgba(255, 255, 255, 0.45); }
+      50% { box-shadow: 0 4px 18px rgba(0, 0, 0, 0.42), 0 0 0 8px rgba(255, 255, 255, 0); }
     }
 
     .compare-label {
@@ -613,8 +658,11 @@
       id="roomViewer"
       src="/assets/room.glb"
       camera-controls
+      auto-rotate
+      auto-rotate-delay="1200"
+      rotation-per-second="10deg"
       touch-action="pan-y"
-      shadow-intensity="0.8"
+      shadow-intensity="0.85"
       exposure="1.0"
       camera-orbit="32deg 64deg 6.8m"
       camera-target="0m 0.9m 0m"
@@ -711,6 +759,8 @@
           </span>
           Luxury
         </button>
+
+        <button type="button" class="mini-chip" id="autoOrbitBtn" aria-pressed="true" title="Toggle 3D turntable rotation">Auto Orbit</button>
       </div>
       <p class="status" id="statusText">Loading 3D room...</p>
     </section>
@@ -864,6 +914,7 @@
 
     const viewer = document.getElementById('roomViewer');
     const statusText = document.getElementById('statusText');
+    const autoOrbitBtn = document.getElementById('autoOrbitBtn');
     const chips = Array.from(document.querySelectorAll('.chip[data-style]'));
 
     const params = new URLSearchParams(window.location.search);
@@ -872,6 +923,81 @@
       ? requestedStyle
       : 'essential';
     let modelLoaded = false;
+    let colorAnimRaf = null;
+    const currentColors = {};
+
+    autoOrbitBtn.addEventListener('click', () => {
+      const enabled = viewer.hasAttribute('auto-rotate');
+      if (enabled) {
+        viewer.removeAttribute('auto-rotate');
+        autoOrbitBtn.setAttribute('aria-pressed', 'false');
+      } else {
+        viewer.setAttribute('auto-rotate', '');
+        autoOrbitBtn.setAttribute('aria-pressed', 'true');
+      }
+    });
+
+    function easeInOutCubic(t) {
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function animateMaterialsTo(palette, immediate = false) {
+      if (!viewer.model) return;
+      if (colorAnimRaf) {
+        cancelAnimationFrame(colorAnimRaf);
+        colorAnimRaf = null;
+      }
+
+      const targets = [];
+      for (const material of viewer.model.materials) {
+        const hex = palette[material.name];
+        if (!hex) continue;
+        const to = hexToLinearRgba(hex);
+        const from = currentColors[material.name]
+          ? currentColors[material.name].slice()
+          : (material.pbrMetallicRoughness.baseColorFactor
+              ? Array.from(material.pbrMetallicRoughness.baseColorFactor)
+              : to.slice());
+        targets.push({ material, name: material.name, from, to });
+      }
+
+      if (immediate) {
+        targets.forEach(({ material, name, to }) => {
+          currentColors[name] = to.slice();
+          material.pbrMetallicRoughness.setBaseColorFactor(to);
+        });
+        viewer.exposure = 1.0;
+        return;
+      }
+
+      const duration = 520;
+      const start = performance.now();
+
+      function step(now) {
+        const t = Math.min(1, (now - start) / duration);
+        const eased = easeInOutCubic(t);
+        targets.forEach(({ material, name, from, to }) => {
+          const blended = [
+            from[0] + (to[0] - from[0]) * eased,
+            from[1] + (to[1] - from[1]) * eased,
+            from[2] + (to[2] - from[2]) * eased,
+            1,
+          ];
+          currentColors[name] = blended;
+          material.pbrMetallicRoughness.setBaseColorFactor(blended);
+        });
+        // Subtle light-phase breath during finish swap
+        viewer.exposure = 1.0 - 0.14 * Math.sin(Math.PI * t);
+        if (t < 1) {
+          colorAnimRaf = requestAnimationFrame(step);
+        } else {
+          viewer.exposure = 1.0;
+          colorAnimRaf = null;
+        }
+      }
+
+      colorAnimRaf = requestAnimationFrame(step);
+    }
 
     function updateChipUI(styleKey) {
       chips.forEach((chip) => {
@@ -880,7 +1006,7 @@
       });
     }
 
-    function applyStyle(styleKey) {
+    function applyStyle(styleKey, immediate = false) {
       if (!Object.prototype.hasOwnProperty.call(STYLES, styleKey)) return;
       activeStyle = styleKey;
       updateChipUI(styleKey);
@@ -889,33 +1015,29 @@
       url.searchParams.set('style', styleKey);
       window.history.replaceState({}, '', url);
 
+      if (typeof applyCompareStyle === 'function') {
+        applyCompareStyle(!immediate);
+      }
+
       if (!modelLoaded || !viewer.model) {
         statusText.textContent = `Selected ${STYLES[styleKey].label} — loading room...`;
         return;
       }
 
       const palette = STYLES[styleKey];
-      for (const material of viewer.model.materials) {
-        const hex = palette[material.name];
-        if (hex) {
-          material.pbrMetallicRoughness.setBaseColorFactor(hexToLinearRgba(hex));
-        }
-      }
+      animateMaterialsTo(palette, immediate);
       statusText.textContent = `${palette.label} finish applied. Drag to rotate or pinch to zoom.`;
-      if (typeof applyCompareStyle === 'function') {
-        applyCompareStyle();
-      }
     }
 
     chips.forEach((chip) => {
-      chip.addEventListener('click', () => applyStyle(chip.dataset.style));
+      chip.addEventListener('click', () => applyStyle(chip.dataset.style, false));
     });
 
     updateChipUI(activeStyle);
 
     viewer.addEventListener('load', () => {
       modelLoaded = true;
-      applyStyle(activeStyle);
+      applyStyle(activeStyle, true);
     });
 
     viewer.addEventListener('error', () => {
@@ -993,8 +1115,9 @@
     let phasing = false;
     let phaseRaf = null;
     let phaseStart = 0;
+    let splitAnimRaf = null;
 
-    function applyCompareStyle() {
+    function applyCompareStyle(flash = false) {
       const fx = STYLE_EFFECTS[activeStyle] || STYLE_EFFECTS.essential;
       styledVideo.style.filter = fx.filter;
       styledImg.style.filter = fx.filter;
@@ -1004,6 +1127,36 @@
       styledMask.style.webkitMaskImage = mask;
       styledMask.style.maskImage = mask;
       labelRight.textContent = `${STYLES[activeStyle].label} · ${PART_LABELS[activePart]}`;
+      if (flash) {
+        styledTint.classList.remove('phase-flash');
+        void styledTint.offsetWidth;
+        styledTint.classList.add('phase-flash');
+      }
+    }
+
+    function cancelSplitAnim() {
+      if (splitAnimRaf) {
+        cancelAnimationFrame(splitAnimRaf);
+        splitAnimRaf = null;
+      }
+    }
+
+    function animateSplitTo(targetPct, duration = 380) {
+      stopPhase();
+      cancelSplitAnim();
+      const from = splitPct;
+      const start = performance.now();
+      function step(now) {
+        const t = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        setSplit(from + (targetPct - from) * eased);
+        if (t < 1) {
+          splitAnimRaf = requestAnimationFrame(step);
+        } else {
+          splitAnimRaf = null;
+        }
+      }
+      splitAnimRaf = requestAnimationFrame(step);
     }
 
     function setSplit(pct, source = 'manual') {
@@ -1069,16 +1222,16 @@
     mode3DBtn.addEventListener('click', () => setMode('3d'));
     modeCompareBtn.addEventListener('click', () => setMode('compare'));
 
-    splitBtn.addEventListener('click', () => { stopPhase(); setSplit(50); });
-    origOnlyBtn.addEventListener('click', () => { stopPhase(); setSplit(100); });
-    styledOnlyBtn.addEventListener('click', () => { stopPhase(); setSplit(0); });
-    phaseBtn.addEventListener('click', startPhase);
+    splitBtn.addEventListener('click', () => animateSplitTo(50));
+    origOnlyBtn.addEventListener('click', () => animateSplitTo(100));
+    styledOnlyBtn.addEventListener('click', () => animateSplitTo(0));
+    phaseBtn.addEventListener('click', () => { cancelSplitAnim(); startPhase(); });
 
     partChips.forEach((chip) => {
       chip.addEventListener('click', () => {
         activePart = chip.dataset.part;
         partChips.forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
-        applyCompareStyle();
+        applyCompareStyle(true);
       });
     });
 
@@ -1094,6 +1247,7 @@
     compareStage.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.compare-toolbar') || e.target.closest('.compare-empty')) return;
       stopPhase();
+      cancelSplitAnim();
       dragging = true;
       if (compareStage.setPointerCapture) {
         try { compareStage.setPointerCapture(e.pointerId); } catch (_) {}
