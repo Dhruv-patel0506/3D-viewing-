@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hologram Capture & Joystick Walkthrough — Room Preview</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #0c0e12;
+      --panel: #151920;
+      --panel-light: #1e242e;
+      --text: #f3f6fb;
+      --muted: #98a4b5;
+      --border: #2a3240;
+      --cyan: #48e5ff;
+      --accent: #e7c98f;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 14px;
+      background: rgba(12, 14, 18, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand { color: var(--text); text-decoration: none; font-weight: 700; font-size: 0.94rem; }
+    .hdr-links { display: flex; gap: 6px; flex-wrap: wrap; }
+    .hdr-link {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+    .hdr-link:hover { color: var(--text); border-color: var(--cyan); }
+
+    main {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 12px 12px 48px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .viewer-card {
+      position: relative;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #06090e;
+    }
+
+    #walkCanvas {
+      display: block;
+      width: 100%;
+      height: 68vh;
+      min-height: 400px;
+      max-height: 680px;
+      touch-action: none;
+    }
+
+    .hud-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .hud-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .hud-pill {
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(9, 13, 20, 0.76);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: var(--text);
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .hud-pill[aria-pressed="true"] {
+      background: var(--cyan);
+      border-color: var(--cyan);
+      color: #06141b;
+    }
+
+    .hud-style[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #161411;
+    }
+
+    /* Dual smooth virtual joysticks */
+    .joystick {
+      position: absolute;
+      bottom: 18px;
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1.5px solid rgba(72, 229, 255, 0.48);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 12;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .joystick-left { left: 16px; }
+    .joystick-right { right: 16px; }
+
+    .stick-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle at 35% 35%, #b6f5ff, #27b9d6);
+      box-shadow: 0 4px 16px rgba(72, 229, 255, 0.45);
+      pointer-events: none;
+    }
+
+    .stick-label {
+      position: absolute;
+      bottom: -18px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: rgba(243, 246, 251, 0.78);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .hud-hint {
+      position: absolute;
+      bottom: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.7rem;
+      color: rgba(255, 255, 255, 0.65);
+      background: rgba(0, 0, 0, 0.45);
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 11;
+    }
+
+    .viewer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+    }
+
+    .card h2 {
+      margin: 0 0 6px;
+      font-size: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tag {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(231, 201, 143, 0.14);
+      border: 1px solid rgba(231, 201, 143, 0.35);
+      color: var(--accent);
+    }
+
+    .muted { margin: 0 0 12px; color: var(--muted); font-size: 0.84rem; line-height: 1.48; }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 9px 15px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel-light);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-cyan {
+      background: var(--cyan);
+      border-color: var(--cyan);
+      color: #06141b;
+    }
+
+    .thumb-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .thumb {
+      position: relative;
+      aspect-ratio: 1;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #0b0d11;
+    }
+
+    .thumb img, .thumb video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .thumb button {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(0, 0, 0, 0.72);
+      color: #fff;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    .status-box {
+      margin-top: 12px;
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: #0e131b;
+      border: 1px solid rgba(72, 229, 255, 0.35);
+      font-size: 0.82rem;
+      line-height: 1.48;
+      color: #dcefff;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">Room Preview</a>
+    <div class="hdr-links">
+      <a class="hdr-link" href="/room.html">3D Room</a>
+      <a class="hdr-link" href="/detect.html">Live Detect</a>
+      <a class="hdr-link" href="/demo.html">Flow Demo</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- Smooth Dual-Joystick Hologram Walkthrough -->
+    <section class="viewer-card" id="viewerCard" aria-label="Smooth joystick 3D hologram walkthrough">
+      <div class="hud-top">
+        <div class="hud-group">
+          <button type="button" class="hud-pill" id="modeHologramBtn" aria-pressed="true">Hologram</button>
+          <button type="button" class="hud-pill" id="modeSolidBtn" aria-pressed="false">Solid Studio</button>
+          <label class="hud-pill" for="customGlbInput">Load .glb Scan</label>
+          <input id="customGlbInput" class="sr-only" type="file" accept=".glb" />
+        </div>
+        <div class="hud-group">
+          <button type="button" class="hud-pill hud-style" data-style="essential" aria-pressed="true">Essential</button>
+          <button type="button" class="hud-pill hud-style" data-style="signature" aria-pressed="false">Signature</button>
+          <button type="button" class="hud-pill hud-style" data-style="luxury" aria-pressed="false">Luxury</button>
+          <button type="button" class="hud-pill" id="resetCamBtn">Reset</button>
+          <button type="button" class="hud-pill" id="fullBtn">Fullscreen</button>
+        </div>
+      </div>
+
+      <canvas id="walkCanvas"></canvas>
+
+      <div class="joystick joystick-left" id="moveStick" aria-label="Move joystick">
+        <div class="stick-knob" id="moveKnob"></div>
+        <span class="stick-label">Move</span>
+      </div>
+
+      <div class="joystick joystick-right" id="lookStick" aria-label="Look joystick">
+        <div class="stick-knob" id="lookKnob"></div>
+        <span class="stick-label">Look</span>
+      </div>
+
+      <div class="hud-hint">Smooth glide · No jumping · WASD + drag also work</div>
+
+      <div class="viewer-bar">
+        <span id="viewerStatus">Loading 3D room hologram...</span>
+        <label style="display:flex;align-items:center;gap:8px">
+          Speed
+          <input id="speedRange" type="range" min="1" max="5" step="0.5" value="2.5" style="accent-color:var(--cyan)" />
+        </label>
+      </div>
+    </section>
+
+    <!-- Multi-Photo / Video Capture Queue (Honest Pipeline Entry Point) -->
+    <section class="card">
+      <h2>
+        <span>Capture Room Video / Multiple Photos</span>
+        <span class="tag">Phase 2 GPU Hook</span>
+      </h2>
+      <p class="muted">
+        Collect overlapping room photos or a short walkthrough video clip right on your phone, then prepare a capture bundle.
+        <strong>Honest status:</strong> Heavy GPU repos (<em>TRELLIS</em>, <em>Gaussian Splatting</em>, <em>COLMAP</em>) cannot run on this free Render Node server (no GPU). Once you export a real <code>.glb</code> scan from <strong>Polycam / Scaniverse / Kiri Engine</strong> (or a cloud GPU worker), click <strong>Load .glb Scan</strong> above to walk inside it immediately with the smooth joysticks.
+      </p>
+
+      <div class="btn-row">
+        <label class="btn" for="multiPhotoInput">+ Add Room Photos</label>
+        <label class="btn" for="videoInput">+ Add Room Video</label>
+        <button type="button" class="btn btn-cyan" id="submitBundleBtn">Submit Capture Bundle</button>
+        <button type="button" class="btn hidden" id="downloadManifestBtn">Download Manifest JSON</button>
+        <button type="button" class="btn hidden" id="clearBundleBtn">Clear</button>
+      </div>
+
+      <input id="multiPhotoInput" class="sr-only" type="file" accept="image/*" multiple capture="environment" />
+      <input id="videoInput" class="sr-only" type="file" accept="video/*" capture="environment" />
+
+      <div class="thumb-grid" id="thumbGrid"></div>
+      <div class="status-box hidden" id="bundleStatus"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const STYLES = {
+      essential: { FLOOR_MAT: '#C9B79C', WALL_BACK_MAT: '#F2EFE9', WALL_LEFT_MAT: '#F2EFE9', WALL_RIGHT_MAT: '#F2EFE9', SOFA_MAT: '#7A8B99', TV_UNIT_MAT: '#3B3B3B' },
+      signature: { FLOOR_MAT: '#8C6E55', WALL_BACK_MAT: '#E8DCC8', WALL_LEFT_MAT: '#E8DCC8', WALL_RIGHT_MAT: '#E8DCC8', SOFA_MAT: '#4E5D4A', TV_UNIT_MAT: '#222222' },
+      luxury: { FLOOR_MAT: '#2E2A27', WALL_BACK_MAT: '#D8CFC4', WALL_LEFT_MAT: '#D8CFC4', WALL_RIGHT_MAT: '#D8CFC4', SOFA_MAT: '#6B2D3A', TV_UNIT_MAT: '#111111' },
+    };
+
+    const canvas = document.getElementById('walkCanvas');
+    const viewerCard = document.getElementById('viewerCard');
+    const viewerStatus = document.getElementById('viewerStatus');
+    const modeHologramBtn = document.getElementById('modeHologramBtn');
+    const modeSolidBtn = document.getElementById('modeSolidBtn');
+    const resetCamBtn = document.getElementById('resetCamBtn');
+    const fullBtn = document.getElementById('fullBtn');
+    const speedRange = document.getElementById('speedRange');
+    const customGlbInput = document.getElementById('customGlbInput');
+    const styleButtons = Array.from(document.querySelectorAll('.hud-style'));
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#060b12');
+    scene.fog = new THREE.FogExp2('#060b12', 0.08);
+
+    const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.08, 60);
+    camera.rotation.order = 'YXZ';
+
+    // Lighting
+    const hemi = new THREE.HemisphereLight('#d9f6ff', '#2b2a28', 1.1);
+    scene.add(hemi);
+    const dir = new THREE.DirectionalLight('#ffffff', 1.25);
+    dir.position.set(4, 7, 5);
+    scene.add(dir);
+    const rim = new THREE.PointLight('#48e5ff', 1.2, 18);
+    rim.position.set(0, 2.5, 0);
+    scene.add(rim);
+
+    // Subtle hologram floor grid
+    const grid = new THREE.GridHelper(14, 28, 0x48e5ff, 0x163848);
+    grid.position.y = -0.005;
+    scene.add(grid);
+
+    let loadedRoot = null;
+    let wireframeHelpers = [];
+    let namedMaterials = [];
+    let isHologram = true;
+    let activeStyle = 'essential';
+    let bounds = { minX: -2.25, maxX: 2.25, minZ: -1.75, maxZ: 2.8 };
+
+    // Smooth camera state (zero jumping!)
+    const startPos = new THREE.Vector3(0.2, 1.38, 1.9);
+    const camPos = startPos.clone();
+    const vel = new THREE.Vector3();
+    let yaw = 0.08;
+    let pitch = -0.06;
+    let targetYawVel = 0;
+    let targetPitchVel = 0;
+
+    function resetCamera() {
+      camPos.copy(startPos);
+      vel.set(0, 0, 0);
+      yaw = 0.08;
+      pitch = -0.06;
+    }
+
+    function applyVisualMode() {
+      modeHologramBtn.setAttribute('aria-pressed', String(isHologram));
+      modeSolidBtn.setAttribute('aria-pressed', String(!isHologram));
+      scene.background.set(isHologram ? '#060b12' : '#eae6df');
+      scene.fog.color.set(isHologram ? '#060b12' : '#eae6df');
+      scene.fog.density = isHologram ? 0.075 : 0.015;
+      grid.visible = isHologram;
+      rim.intensity = isHologram ? 1.5 : 0.2;
+
+      namedMaterials.forEach(({ mat, solidColor }) => {
+        if (isHologram) {
+          mat.color.set('#0e3c52');
+          mat.emissive.set('#0d5f78');
+          mat.emissiveIntensity = 0.55;
+          mat.transparent = true;
+          mat.opacity = 0.44;
+          mat.roughness = 0.25;
+        } else {
+          mat.color.set(solidColor);
+          mat.emissive.set('#000000');
+          mat.emissiveIntensity = 0;
+          mat.transparent = false;
+          mat.opacity = 1.0;
+          mat.roughness = 0.72;
+        }
+        mat.needsUpdate = true;
+      });
+
+      wireframeHelpers.forEach((line) => {
+        line.visible = isHologram;
+      });
+    }
+
+    function applyStyle(styleKey) {
+      activeStyle = styleKey;
+      styleButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.style === styleKey)));
+      const pal = STYLES[styleKey] || STYLES.essential;
+      namedMaterials.forEach((entry) => {
+        const hex = pal[entry.mat.name];
+        if (hex) entry.solidColor = hex;
+      });
+      if (!isHologram) applyVisualMode();
+    }
+
+    const loader = new GLTFLoader();
+    function loadGlbUrl(url, label) {
+      viewerStatus.textContent = `Loading ${label}...`;
+      loader.load(
+        url,
+        (gltf) => {
+          if (loadedRoot) scene.remove(loadedRoot);
+          wireframeHelpers.forEach((l) => l.parent && l.parent.remove(l));
+          wireframeHelpers = [];
+          namedMaterials = [];
+
+          loadedRoot = gltf.scene;
+          loadedRoot.traverse((child) => {
+            if (!child.isMesh) return;
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            mats.forEach((m) => {
+              if (!m) return;
+              const cloned = m.clone();
+              const palHex = STYLES[activeStyle][cloned.name];
+              const solidColor = palHex || ('#' + (cloned.color ? cloned.color.getHexString() : 'c9b79c'));
+              if (child.material === m) child.material = cloned;
+              namedMaterials.push({ mat: cloned, solidColor });
+            });
+            // Glowing cyan hologram edge lines
+            const edges = new THREE.EdgesGeometry(child.geometry, 18);
+            const line = new THREE.LineSegments(
+              edges,
+              new THREE.LineBasicMaterial({ color: 0x48e5ff, transparent: true, opacity: 0.9 })
+            );
+            child.add(line);
+            wireframeHelpers.push(line);
+          });
+
+          // Fit walk bounds gracefully for any room or custom scan
+          const box = new THREE.Box3().setFromObject(loadedRoot);
+          const size = new THREE.Vector3();
+          box.getSize(size);
+          bounds = {
+            minX: box.min.x + 0.25,
+            maxX: box.max.x - 0.25,
+            minZ: box.min.z + 0.25,
+            maxZ: box.max.z + 1.8,
+          };
+          scene.add(loadedRoot);
+          applyVisualMode();
+          resetCamera();
+          viewerStatus.textContent = `${label} ready (${size.x.toFixed(1)}×${size.z.toFixed(1)} m)`;
+        },
+        undefined,
+        () => {
+          viewerStatus.textContent = `Could not load ${label}.`;
+        }
+      );
+    }
+
+    loadGlbUrl('/assets/room.glb', 'Template 3BHK room');
+
+    modeHologramBtn.addEventListener('click', () => { isHologram = true; applyVisualMode(); });
+    modeSolidBtn.addEventListener('click', () => { isHologram = false; applyVisualMode(); });
+    resetCamBtn.addEventListener('click', resetCamera);
+    styleButtons.forEach((b) => b.addEventListener('click', () => applyStyle(b.dataset.style)));
+
+    fullBtn.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        viewerCard.requestFullscreen && viewerCard.requestFullscreen();
+      } else {
+        document.exitFullscreen && document.exitFullscreen();
+      }
+    });
+
+    let customGlbUrl = null;
+    customGlbInput.addEventListener('change', () => {
+      const f = customGlbInput.files && customGlbInput.files[0];
+      if (!f) return;
+      if (customGlbUrl) URL.revokeObjectURL(customGlbUrl);
+      customGlbUrl = URL.createObjectURL(f);
+      loadGlbUrl(customGlbUrl, f.name);
+      customGlbInput.value = '';
+    });
+
+    // Virtual Joystick helper
+    function makeJoystick(padEl, knobEl) {
+      const state = { x: 0, y: 0, pid: null };
+      const maxR = 34;
+
+      function update(clientX, clientY) {
+        const rect = padEl.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        knobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+        state.x = dx / maxR;
+        state.y = dy / maxR;
+      }
+
+      function reset() {
+        state.x = 0;
+        state.y = 0;
+        state.pid = null;
+        knobEl.style.transform = 'translate(-50%, -50%)';
+      }
+
+      padEl.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        state.pid = e.pointerId;
+        try { padEl.setPointerCapture(e.pointerId); } catch (_) {}
+        update(e.clientX, e.clientY);
+      });
+      padEl.addEventListener('pointermove', (e) => {
+        if (state.pid !== e.pointerId) return;
+        update(e.clientX, e.clientY);
+      });
+      padEl.addEventListener('pointerup', (e) => { if (state.pid === e.pointerId) reset(); });
+      padEl.addEventListener('pointercancel', (e) => { if (state.pid === e.pointerId) reset(); });
+      return state;
+    }
+
+    const moveStick = makeJoystick(document.getElementById('moveStick'), document.getElementById('moveKnob'));
+    const lookStick = makeJoystick(document.getElementById('lookStick'), document.getElementById('lookKnob'));
+
+    // Also allow smooth drag on canvas to look around
+    let canvasDrag = false;
+    let lastPX = 0, lastPY = 0;
+    canvas.addEventListener('pointerdown', (e) => {
+      canvasDrag = true;
+      lastPX = e.clientX;
+      lastPY = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!canvasDrag) return;
+      const dx = e.clientX - lastPX;
+      const dy = e.clientY - lastPY;
+      lastPX = e.clientX;
+      lastPY = e.clientY;
+      yaw -= dx * 0.0045;
+      pitch = Math.max(-0.95, Math.min(0.85, pitch - dy * 0.004));
+    });
+    window.addEventListener('pointerup', () => { canvasDrag = false; });
+
+    // Keyboard WASD / Arrow keys
+    const keys = new Set();
+    window.addEventListener('keydown', (e) => keys.add(e.key.toLowerCase()));
+    window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+
+    function resize() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (!w || !h) return;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    let prev = performance.now();
+    const forward = new THREE.Vector3();
+    const right = new THREE.Vector3();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - prev) / 1000);
+      prev = now;
+
+      // Smooth damped look joystick
+      targetYawVel = THREE.MathUtils.lerp(targetYawVel, -lookStick.x * 1.85, 0.18);
+      targetPitchVel = THREE.MathUtils.lerp(targetPitchVel, -lookStick.y * 1.25, 0.18);
+      yaw += targetYawVel * dt;
+      pitch = Math.max(-0.95, Math.min(0.85, pitch + targetPitchVel * dt));
+
+      // Combine left joystick + keyboard
+      let moveX = moveStick.x;
+      let moveZ = moveStick.y;
+      if (keys.has('w') || keys.has('arrowup')) moveZ -= 1;
+      if (keys.has('s') || keys.has('arrowdown')) moveZ += 1;
+      if (keys.has('a') || keys.has('arrowleft')) moveX -= 1;
+      if (keys.has('d') || keys.has('arrowright')) moveX += 1;
+
+      const mag = Math.hypot(moveX, moveZ);
+      if (mag > 1) { moveX /= mag; moveZ /= mag; }
+
+      const speed = Number(speedRange.value);
+      forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+      right.set(Math.cos(yaw), 0, -Math.sin(yaw));
+
+      const desiredVel = new THREE.Vector3()
+        .addScaledVector(right, moveX * speed)
+        .addScaledVector(forward, -moveZ * speed);
+
+      // Smooth inertia damping (zero jumping!)
+      vel.lerp(desiredVel, 1 - Math.exp(-8 * dt));
+      camPos.addScaledVector(vel, dt);
+      camPos.x = Math.max(bounds.minX, Math.min(bounds.maxX, camPos.x));
+      camPos.z = Math.max(bounds.minZ, Math.min(bounds.maxZ, camPos.z));
+
+      camera.position.copy(camPos);
+      camera.rotation.set(pitch, yaw, 0, 'YXZ');
+
+      // Gentle hologram grid pulse
+      if (isHologram) {
+        rim.intensity = 1.3 + 0.35 * Math.sin(now * 0.0022);
+      }
+
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+
+    // ---- Capture Queue Logic (Honest Phase 2 GPU Pipeline Bundle) ----
+    const multiPhotoInput = document.getElementById('multiPhotoInput');
+    const videoInput = document.getElementById('videoInput');
+    const submitBundleBtn = document.getElementById('submitBundleBtn');
+    const downloadManifestBtn = document.getElementById('downloadManifestBtn');
+    const clearBundleBtn = document.getElementById('clearBundleBtn');
+    const thumbGrid = document.getElementById('thumbGrid');
+    const bundleStatus = document.getElementById('bundleStatus');
+
+    let captureItems = [];
+    let lastManifest = null;
+
+    function renderThumbs() {
+      thumbGrid.innerHTML = '';
+      captureItems.forEach((item, idx) => {
+        const box = document.createElement('div');
+        box.className = 'thumb';
+        const media = document.createElement(item.kind === 'video' ? 'video' : 'img');
+        media.src = item.url;
+        if (item.kind === 'video') media.muted = true;
+
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.textContent = '×';
+        rm.addEventListener('click', () => {
+          URL.revokeObjectURL(item.url);
+          captureItems.splice(idx, 1);
+          renderThumbs();
+        });
+        box.append(media, rm);
+        thumbGrid.appendChild(box);
+      });
+      clearBundleBtn.classList.toggle('hidden', captureItems.length === 0);
+    }
+
+    function addFiles(fileList, kind) {
+      Array.from(fileList || []).forEach((file) => {
+        captureItems.push({
+          file,
+          kind,
+          url: URL.createObjectURL(file),
+        });
+      });
+      renderThumbs();
+    }
+
+    multiPhotoInput.addEventListener('change', () => { addFiles(multiPhotoInput.files, 'photo'); multiPhotoInput.value = ''; });
+    videoInput.addEventListener('change', () => { addFiles(videoInput.files, 'video'); videoInput.value = ''; });
+
+    clearBundleBtn.addEventListener('click', () => {
+      captureItems.forEach((i) => URL.revokeObjectURL(i.url));
+      captureItems = [];
+      lastManifest = null;
+      renderThumbs();
+      bundleStatus.classList.add('hidden');
+      downloadManifestBtn.classList.add('hidden');
+    });
+
+    submitBundleBtn.addEventListener('click', () => {
+      if (!captureItems.length) {
+        bundleStatus.textContent = 'Add at least 1 room photo or a short room video first.';
+        bundleStatus.classList.remove('hidden');
+        return;
+      }
+      const totalBytes = captureItems.reduce((sum, i) => sum + i.file.size, 0);
+      const photos = captureItems.filter((i) => i.kind === 'photo').length;
+      const videos = captureItems.filter((i) => i.kind === 'video').length;
+
+      lastManifest = {
+        createdAt: new Date().toISOString(),
+        pipelineStatus: 'awaiting_gpu_worker',
+        recommendedEngines: ['TRELLIS', 'Gaussian Splatting (3DGS)', 'Polycam / Scaniverse GLB'],
+        counts: { photos, videos },
+        totalMB: Number((totalBytes / (1024 * 1024)).toFixed(2)),
+        files: captureItems.map((i) => ({ name: i.file.name, kind: i.kind, type: i.file.type, bytes: i.file.size })),
+      };
+
+      bundleStatus.innerHTML =
+        `<strong>Capture bundle prepared (${photos} photos, ${videos} videos · ${lastManifest.totalMB} MB).</strong><br>` +
+        `No cloud GPU worker is attached to this free Render server yet, so automatic video→hologram conversion is queued for Phase 2 (TRELLIS / Gaussian Splatting). ` +
+        `Right now you can download this manifest JSON for your GPU worker, or export a real <code>.glb</code> via Polycam/Scaniverse and tap <strong>Load .glb Scan</strong> above to walk smoothly inside it with the dual joysticks.`;
+      bundleStatus.classList.remove('hidden');
+      downloadManifestBtn.classList.remove('hidden');
+    });
+
+    downloadManifestBtn.addEventListener('click', () => {
+      if (!lastManifest) return;
+      const blob = new Blob([JSON.stringify(lastManifest, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'scan_manifest.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    window.addEventListener('beforeunload', () => {
+      if (customGlbUrl) URL.revokeObjectURL(customGlbUrl);
+      captureItems.forEach((i) => URL.revokeObjectURL(i.url));
+    });
+  </script>
+</body>
+</html>

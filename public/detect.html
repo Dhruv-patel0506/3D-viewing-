@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Object Detection — Room Preview</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <style>
+    :root {
+      --bg: #101113;
+      --panel: #191b1f;
+      --panel-light: #23262c;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --border: #2f343d;
+      --accent: #e7c98f;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 14px;
+      background: rgba(16, 17, 19, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand { color: var(--text); text-decoration: none; font-weight: 700; font-size: 0.94rem; }
+
+    .hdr-links { display: flex; gap: 6px; flex-wrap: wrap; }
+    .hdr-link {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+    .hdr-link:hover { color: var(--text); border-color: var(--accent); }
+
+    .notice {
+      background: rgba(231, 201, 143, 0.11);
+      border-bottom: 1px solid rgba(231, 201, 143, 0.25);
+      color: #f3dfb7;
+      font-size: 0.76rem;
+      text-align: center;
+      padding: 7px 12px;
+      line-height: 1.35;
+    }
+
+    main {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 12px 12px 44px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .stage-wrap {
+      position: relative;
+      width: 100%;
+      height: 62vh;
+      min-height: 360px;
+      max-height: 620px;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #0a0b0d;
+      border: 1px solid var(--border);
+    }
+
+    video, img.source-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    canvas#overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .status-pill {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 10;
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: rgba(10, 11, 13, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: #f3f4f6;
+      backdrop-filter: blur(8px);
+    }
+
+    .stage-empty {
+      position: absolute;
+      inset: 0;
+      z-index: 8;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      background: radial-gradient(circle at 50% 42%, #1d2027 0%, #0a0b0d 78%);
+    }
+
+    .stage-empty h1 { margin: 0 0 8px; font-size: 1.2rem; }
+    .stage-empty p { margin: 0 0 18px; max-width: 340px; font-size: 0.88rem; color: var(--muted); line-height: 1.45; }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel-light);
+      color: var(--text);
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #161411;
+    }
+
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+    }
+
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 0.92rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      justify-content: space-between;
+    }
+
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      min-width: 210px;
+    }
+
+    .slider-wrap input { flex: 1; accent-color: var(--accent); }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 10px;
+    }
+
+    .class-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: var(--panel-light);
+      color: var(--text);
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: capitalize;
+      cursor: pointer;
+    }
+
+    .class-chip[aria-pressed="true"] {
+      border-color: var(--chip-color, var(--accent));
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .inv-list {
+      display: grid;
+      gap: 7px;
+      margin-top: 8px;
+    }
+
+    .inv-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--panel-light);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--row-color, var(--accent));
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.82rem;
+    }
+
+    .inv-row small { color: var(--muted); display: block; font-size: 0.74rem; }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">Room Preview</a>
+    <div class="hdr-links">
+      <a class="hdr-link" href="/room.html">3D Room</a>
+      <a class="hdr-link" href="/demo.html">Flow Demo</a>
+      <a class="hdr-link" href="/walkthrough.html">Joystick 3D</a>
+    </div>
+  </header>
+
+  <div class="notice">
+    <strong>Real on-device AI (`TensorFlow.js COCO-SSD`, 0 API cost):</strong> Detects 80 everyday objects (`couch`, `tv`, `chair`, `dining table`, `bed`, `plant`, etc.) with locked per-class boundary colors. <em>Floors, wall finishes, and exact SKUs require a Phase 2 custom GPU model.</em>
+  </div>
+
+  <main>
+    <section class="stage-wrap" aria-label="Live object detection viewport">
+      <span class="status-pill" id="statusPill">Loading COCO-SSD model...</span>
+      <video id="camVideo" class="hidden" autoplay playsinline muted></video>
+      <img id="photoImg" class="source-img hidden" alt="Uploaded room photo for detection" />
+      <canvas id="overlay"></canvas>
+
+      <div class="stage-empty" id="emptyState">
+        <h1>Live Color-Coded Detection</h1>
+        <p>Every object type gets its own distinct, non-mixing solid boundary color so you can clearly isolate sofas, TVs, chairs, tables, and decor.</p>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="startCamBtn" disabled>Start Live Camera</button>
+          <label class="btn" for="photoInput">Take / Upload Photo</label>
+        </div>
+        <p id="errMsg" style="color:#fca5a5;font-size:0.8rem;margin:10px 0 0" class="hidden"></p>
+      </div>
+
+      <input id="photoInput" class="sr-only" type="file" accept="image/*" capture="environment" />
+    </section>
+
+    <section class="card">
+      <div class="controls-row">
+        <div class="btn-row" style="justify-content:flex-start">
+          <button type="button" class="btn btn-primary hidden" id="stopCamBtn">Stop Camera</button>
+          <label class="btn" for="photoInput">New Photo</label>
+          <button type="button" class="btn hidden" id="resumeCamBtn">Live Camera</button>
+        </div>
+        <div class="slider-wrap">
+          <label for="confRange">Confidence:</label>
+          <input id="confRange" type="range" min="25" max="85" value="45" />
+          <span id="confVal">45%</span>
+        </div>
+      </div>
+
+      <div class="chip-row" id="filterRow">
+        <button type="button" class="class-chip" data-filter="all" aria-pressed="true">
+          <span class="dot" style="background:#e7c98f"></span>
+          All Detected
+        </button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>
+        <span>Detected Items & Shop Mapping</span>
+        <span id="countLabel" style="color:var(--muted);font-size:0.8rem;font-weight:500">0 items</span>
+      </h2>
+      <div class="inv-list" id="invList">
+        <div style="color:var(--muted);font-size:0.82rem">Start your camera or upload a photo to see color-coded object boundaries.</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Locked, high-contrast per-class colors (never mixed across types)
+    const CLASS_COLORS = {
+      couch: '#FF5A5F',
+      sofa: '#FF5A5F',
+      tv: '#38BDF8',
+      chair: '#10B981',
+      'dining table': '#F59E0B',
+      bed: '#C084FC',
+      'potted plant': '#4ADE80',
+      vase: '#F472B6',
+      clock: '#FACC15',
+      book: '#FB923C',
+      laptop: '#60A5FA',
+      person: '#2DD4BF',
+      refrigerator: '#818CF8',
+      microwave: '#E879F9',
+      oven: '#A3E635',
+      sink: '#22D3EE',
+      toilet: '#F87171',
+      bottle: '#34D399',
+      cup: '#FBBF24',
+      bowl: '#C4B5FD',
+      bench: '#FB7185',
+      'cell phone': '#67E8F9',
+    };
+
+    const SHOP_TAGS = {
+      couch: 'Living Room Sofa Stock (Fabric / Leatherette)',
+      tv: 'TV Wall Unit / Media Console Category',
+      chair: 'Accent / Dining Chair Category',
+      'dining table': 'Dining Table & Surface Category',
+      bed: 'Bedroom Furniture Category',
+      'potted plant': 'Home Decor & Planter Accent',
+      vase: 'Tabletop Decor Accent',
+      clock: 'Wall Decor Category',
+      refrigerator: 'Modular Kitchen Appliance Zone',
+      microwave: 'Modular Kitchen Counter Zone',
+      oven: 'Modular Kitchen Built-In Zone',
+      sink: 'Sanitaryware / Kitchen Sink Category',
+      toilet: 'Sanitaryware Category',
+    };
+
+    const dynamicColorCache = {};
+    function colorForClass(cls) {
+      const key = String(cls || '').toLowerCase();
+      if (CLASS_COLORS[key]) return CLASS_COLORS[key];
+      if (!dynamicColorCache[key]) {
+        let hash = 0;
+        for (let i = 0; i < key.length; i++) {
+          hash = (hash * 31 + key.charCodeAt(i)) % 360;
+        }
+        dynamicColorCache[key] = `hsl(${hash}, 88%, 62%)`;
+      }
+      return dynamicColorCache[key];
+    }
+
+    const statusPill = document.getElementById('statusPill');
+    const camVideo = document.getElementById('camVideo');
+    const photoImg = document.getElementById('photoImg');
+    const overlay = document.getElementById('overlay');
+    const ctx = overlay.getContext('2d');
+    const emptyState = document.getElementById('emptyState');
+    const startCamBtn = document.getElementById('startCamBtn');
+    const stopCamBtn = document.getElementById('stopCamBtn');
+    const resumeCamBtn = document.getElementById('resumeCamBtn');
+    const photoInput = document.getElementById('photoInput');
+    const errMsg = document.getElementById('errMsg');
+    const confRange = document.getElementById('confRange');
+    const confVal = document.getElementById('confVal');
+    const filterRow = document.getElementById('filterRow');
+    const invList = document.getElementById('invList');
+    const countLabel = document.getElementById('countLabel');
+
+    let model = null;
+    let stream = null;
+    let mode = 'idle'; // 'idle' | 'camera' | 'photo'
+    let detectRaf = null;
+    let busy = false;
+    let activeFilter = 'all';
+    let lastPredictions = [];
+    let photoUrl = null;
+    let minScore = 0.45;
+
+    function showErr(text) {
+      errMsg.textContent = text;
+      errMsg.classList.remove('hidden');
+    }
+
+    function syncCanvasSize() {
+      const rect = overlay.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      overlay.width = Math.max(1, Math.round(rect.width * dpr));
+      overlay.height = Math.max(1, Math.round(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { w: rect.width, h: rect.height };
+    }
+
+    // Exact object-fit: cover mapping so boxes NEVER drift on mobile portrait screens
+    function mapBoxCover(bbox, srcW, srcH, viewW, viewH) {
+      const srcRatio = srcW / srcH;
+      const viewRatio = viewW / viewH;
+      let scale, offsetX = 0, offsetY = 0;
+
+      if (srcRatio > viewRatio) {
+        scale = viewH / srcH;
+        offsetX = (srcW * scale - viewW) / 2;
+      } else {
+        scale = viewW / srcW;
+        offsetY = (srcH * scale - viewH) / 2;
+      }
+
+      return [
+        bbox[0] * scale - offsetX,
+        bbox[1] * scale - offsetY,
+        bbox[2] * scale,
+        bbox[3] * scale,
+      ];
+    }
+
+    function drawCornerBrackets(x, y, w, h, color) {
+      const len = Math.max(10, Math.min(24, w * 0.22, h * 0.22));
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      // Top-left
+      ctx.moveTo(x, y + len); ctx.lineTo(x, y); ctx.lineTo(x + len, y);
+      // Top-right
+      ctx.moveTo(x + w - len, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + len);
+      // Bottom-left
+      ctx.moveTo(x, y + h - len); ctx.lineTo(x, y + h); ctx.lineTo(x + len, y + h);
+      // Bottom-right
+      ctx.moveTo(x + w - len, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - len);
+      ctx.stroke();
+    }
+
+    function drawPredictions(preds, srcW, srcH) {
+      const { w: viewW, h: viewH } = syncCanvasSize();
+      ctx.clearRect(0, 0, viewW, viewH);
+
+      const visible = preds.filter((p) => {
+        if (p.score < minScore) return false;
+        if (activeFilter !== 'all' && p.class !== activeFilter) return false;
+        return true;
+      });
+
+      visible.forEach((p) => {
+        const color = colorForClass(p.class);
+        const [x, y, w, h] = mapBoxCover(p.bbox, srcW, srcH, viewW, viewH);
+
+        // Very subtle tinted interior so boundaries remain crystal-clear
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.10;
+        ctx.fillRect(x, y, w, h);
+        ctx.restore();
+
+        // Crisp full boundary border
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(x, y, w, h);
+        drawCornerBrackets(x, y, w, h, color);
+
+        // Opaque label pill
+        const label = `${p.class.toUpperCase()} ${Math.round(p.score * 100)}%`;
+        ctx.font = 'bold 12px -apple-system, BlinkMacSystemFont, sans-serif';
+        const tw = ctx.measureText(label).width;
+        const lh = 22;
+        const ly = y - lh - 2 >= 4 ? y - lh - 2 : y + 4;
+        const lx = Math.max(4, Math.min(viewW - tw - 16, x));
+
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(lx, ly, tw + 12, lh, 6) : ctx.rect(lx, ly, tw + 12, lh);
+        ctx.fill();
+
+        ctx.fillStyle = '#0b0d10';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, lx + 6, ly + lh / 2 + 0.5);
+      });
+    }
+
+    function updateFilterAndInventory(preds) {
+      const qualified = preds.filter((p) => p.score >= minScore);
+      const counts = {};
+      qualified.forEach((p) => {
+        counts[p.class] = (counts[p.class] || 0) + 1;
+      });
+
+      const classes = Object.keys(counts).sort();
+      countLabel.textContent = `${qualified.length} ${qualified.length === 1 ? 'item' : 'items'}`;
+
+      // Keep filter chips synced without losing active selection
+      if (activeFilter !== 'all' && !counts[activeFilter]) {
+        activeFilter = 'all';
+      }
+
+      filterRow.innerHTML = '';
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.className = 'class-chip';
+      allBtn.setAttribute('aria-pressed', String(activeFilter === 'all'));
+      allBtn.innerHTML = `<span class="dot" style="background:#e7c98f"></span>All (${qualified.length})`;
+      allBtn.addEventListener('click', () => {
+        activeFilter = 'all';
+        renderCurrentFrame();
+      });
+      filterRow.appendChild(allBtn);
+
+      classes.forEach((cls) => {
+        const col = colorForClass(cls);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'class-chip';
+        btn.style.setProperty('--chip-color', col);
+        btn.setAttribute('aria-pressed', String(activeFilter === cls));
+
+        const dot = document.createElement('span');
+        dot.className = 'dot';
+        dot.style.background = col;
+        const txt = document.createTextNode(`${cls} (${counts[cls]})`);
+        btn.append(dot, txt);
+        btn.addEventListener('click', () => {
+          activeFilter = cls;
+          renderCurrentFrame();
+        });
+        filterRow.appendChild(btn);
+      });
+
+      invList.innerHTML = '';
+      if (!qualified.length) {
+        const empty = document.createElement('div');
+        empty.style.color = 'var(--muted)';
+        empty.style.fontSize = '0.82rem';
+        empty.textContent = 'No objects above current confidence threshold. Try lowering the slider or pointing at a sofa, TV, chair, or table.';
+        invList.appendChild(empty);
+        return;
+      }
+
+      qualified.sort((a, b) => b.score - a.score).forEach((p) => {
+        const col = colorForClass(p.class);
+        const row = document.createElement('div');
+        row.className = 'inv-row';
+        row.style.setProperty('--row-color', col);
+
+        const left = document.createElement('div');
+        const title = document.createElement('strong');
+        title.style.textTransform = 'capitalize';
+        title.textContent = p.class;
+        const sub = document.createElement('small');
+        sub.textContent = SHOP_TAGS[p.class] || 'Detected object (outside core showroom SKUs)';
+        left.append(title, sub);
+
+        const score = document.createElement('span');
+        score.style.fontWeight = '700';
+        score.style.color = col;
+        score.textContent = `${Math.round(p.score * 100)}%`;
+
+        row.append(left, score);
+        invList.appendChild(row);
+      });
+    }
+
+    function renderCurrentFrame() {
+      if (mode === 'photo' && photoImg.naturalWidth) {
+        drawPredictions(lastPredictions, photoImg.naturalWidth, photoImg.naturalHeight);
+        updateFilterAndInventory(lastPredictions);
+      } else if (mode === 'camera' && camVideo.videoWidth) {
+        drawPredictions(lastPredictions, camVideo.videoWidth, camVideo.videoHeight);
+        updateFilterAndInventory(lastPredictions);
+      }
+    }
+
+    async function cameraLoop() {
+      if (mode !== 'camera') return;
+      if (model && camVideo.readyState >= 2 && !busy) {
+        busy = true;
+        try {
+          lastPredictions = await model.detect(camVideo);
+          drawPredictions(lastPredictions, camVideo.videoWidth, camVideo.videoHeight);
+          updateFilterAndInventory(lastPredictions);
+          statusPill.textContent = `Live • ${lastPredictions.filter((p) => p.score >= minScore).length} detected`;
+        } catch (err) {
+          console.error(err);
+        } finally {
+          busy = false;
+        }
+      }
+      detectRaf = requestAnimationFrame(cameraLoop);
+    }
+
+    function stopCamera() {
+      if (detectRaf) {
+        cancelAnimationFrame(detectRaf);
+        detectRaf = null;
+      }
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
+      camVideo.srcObject = null;
+      camVideo.classList.add('hidden');
+      stopCamBtn.classList.add('hidden');
+    }
+
+    async function startCamera() {
+      errMsg.classList.add('hidden');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showErr('Live camera requires HTTPS. Use "Take / Upload Photo" instead.');
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false,
+        });
+        mode = 'camera';
+        photoImg.classList.add('hidden');
+        emptyState.classList.add('hidden');
+        camVideo.srcObject = stream;
+        camVideo.classList.remove('hidden');
+        stopCamBtn.classList.remove('hidden');
+        resumeCamBtn.classList.add('hidden');
+        statusPill.textContent = 'Starting camera...';
+        await camVideo.play();
+        cameraLoop();
+      } catch (err) {
+        showErr('Camera permission denied or unavailable. Use "Take / Upload Photo" instead.');
+      }
+    }
+
+    async function detectOnPhoto(file) {
+      if (!model) return;
+      stopCamera();
+      mode = 'photo';
+      emptyState.classList.add('hidden');
+      resumeCamBtn.classList.remove('hidden');
+      if (photoUrl) URL.revokeObjectURL(photoUrl);
+      photoUrl = URL.createObjectURL(file);
+      photoImg.classList.remove('hidden');
+      statusPill.textContent = 'Scanning photo...';
+
+      photoImg.onload = async () => {
+        try {
+          lastPredictions = await model.detect(photoImg);
+          renderCurrentFrame();
+          statusPill.textContent = `Photo • ${lastPredictions.filter((p) => p.score >= minScore).length} detected`;
+        } catch (err) {
+          statusPill.textContent = 'Could not detect objects in this photo.';
+        }
+      };
+      photoImg.src = photoUrl;
+    }
+
+    startCamBtn.addEventListener('click', startCamera);
+    resumeCamBtn.addEventListener('click', startCamera);
+    stopCamBtn.addEventListener('click', () => {
+      stopCamera();
+      mode = 'idle';
+      emptyState.classList.remove('hidden');
+      statusPill.textContent = 'Model ready (paused)';
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+    });
+
+    photoInput.addEventListener('change', () => {
+      const f = photoInput.files && photoInput.files[0];
+      if (!f) return;
+      detectOnPhoto(f);
+      photoInput.value = '';
+    });
+
+    confRange.addEventListener('input', () => {
+      minScore = Number(confRange.value) / 100;
+      confVal.textContent = `${confRange.value}%`;
+      renderCurrentFrame();
+    });
+
+    window.addEventListener('resize', renderCurrentFrame);
+    window.addEventListener('beforeunload', () => {
+      stopCamera();
+      if (photoUrl) URL.revokeObjectURL(photoUrl);
+    });
+
+    // Load COCO-SSD model on page open
+    (async () => {
+      try {
+        model = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+        startCamBtn.disabled = false;
+        statusPill.textContent = 'Model ready • Point camera or upload photo';
+      } catch (err) {
+        statusPill.textContent = 'Failed to load AI model (check internet)';
+        showErr('Could not download TensorFlow.js COCO-SSD model.');
+      }
+    })();
+  </script>
+</body>
+</html>
