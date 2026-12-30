@@ -8,7 +8,13 @@ const multer = require('multer');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-let runtimeGpuWorkerUrl = (process.env.GPU_WORKER_URL || '').trim();
+function normalizeWorkerUrl(raw) {
+  const clean = String(raw || '').trim();
+  if (!clean) return '';
+  return clean.endsWith('/process_video') ? clean : `${clean.replace(/\/+$/, '')}/process_video`;
+}
+
+let runtimeGpuWorkerUrl = normalizeWorkerUrl(process.env.GPU_WORKER_URL);
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
 
 fsSync.mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -98,8 +104,23 @@ app.get('/api/hologram/status', (req, res) => {
   res.json({
     ok: true,
     cloudGpuConfigured: Boolean(runtimeGpuWorkerUrl),
+    workerHost: runtimeGpuWorkerUrl ? new URL(runtimeGpuWorkerUrl).host : null,
     lanUrls: getLanUrls(PORT),
   });
+});
+
+app.get('/api/hologram/ping-gpu', async (req, res) => {
+  if (!runtimeGpuWorkerUrl) {
+    return res.json({ ok: false, error: 'GPU_WORKER_URL not set' });
+  }
+  const healthUrl = `${getWorkerBaseUrl()}/health`;
+  try {
+    const r = await fetch(healthUrl, { signal: AbortSignal.timeout(8000) });
+    const text = await r.text();
+    return res.json({ ok: r.ok, status: r.status, healthUrl, body: text.slice(0, 200) });
+  } catch (err) {
+    return res.status(502).json({ ok: false, healthUrl, error: err.cause?.code || err.message });
+  }
 });
 
 app.post('/api/hologram/worker', (req, res) => {
@@ -107,7 +128,7 @@ app.post('/api/hologram/worker', (req, res) => {
   if (!raw || !/^https:\/\/[a-zA-Z0-9.-]+/.test(raw)) {
     return res.status(400).json({ ok: false, error: 'Provide a valid https://... worker URL.' });
   }
-  runtimeGpuWorkerUrl = raw.endsWith('/process_video') ? raw : `${raw.replace(/\/+$/, '')}/process_video`;
+  runtimeGpuWorkerUrl = normalizeWorkerUrl(raw);
   return res.json({ ok: true, cloudGpuConfigured: true, workerUrl: runtimeGpuWorkerUrl });
 });
 
@@ -133,8 +154,18 @@ app.post('/api/hologram/upload', (req, res) => {
             max_frames: 50,
             iterations: 1500,
           }),
+          signal: AbortSignal.timeout(45000),
         });
-        const data = await workerResp.json();
+        const rawText = await workerResp.text();
+        let data;
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          return res.status(502).json({
+            ok: false,
+            error: `Cloud GPU returned HTTP ${workerResp.status} (non-JSON): ${rawText.slice(0, 140)}`,
+          });
+        }
         if (!workerResp.ok || !data.ok) {
           return res.status(502).json({
             ok: false,
