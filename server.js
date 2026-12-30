@@ -8,7 +8,7 @@ const multer = require('multer');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const GPU_WORKER_URL = (process.env.GPU_WORKER_URL || '').trim();
+let runtimeGpuWorkerUrl = (process.env.GPU_WORKER_URL || '').trim();
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
 
 fsSync.mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -87,7 +87,7 @@ const videoUpload = multer({
 });
 
 function getWorkerBaseUrl() {
-  return GPU_WORKER_URL.replace(/\/process_video\/?$/, '');
+  return runtimeGpuWorkerUrl.replace(/\/process_video\/?$/, '');
 }
 
 app.get('/api/inventory', (req, res) => {
@@ -97,9 +97,18 @@ app.get('/api/inventory', (req, res) => {
 app.get('/api/hologram/status', (req, res) => {
   res.json({
     ok: true,
-    cloudGpuConfigured: Boolean(GPU_WORKER_URL),
+    cloudGpuConfigured: Boolean(runtimeGpuWorkerUrl),
     lanUrls: getLanUrls(PORT),
   });
+});
+
+app.post('/api/hologram/worker', (req, res) => {
+  const raw = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+  if (!raw || !/^https:\/\/[a-zA-Z0-9.-]+/.test(raw)) {
+    return res.status(400).json({ ok: false, error: 'Provide a valid https://... worker URL.' });
+  }
+  runtimeGpuWorkerUrl = raw.endsWith('/process_video') ? raw : `${raw.replace(/\/+$/, '')}/process_video`;
+  return res.json({ ok: true, cloudGpuConfigured: true, workerUrl: runtimeGpuWorkerUrl });
 });
 
 app.post('/api/hologram/upload', (req, res) => {
@@ -113,10 +122,10 @@ app.post('/api/hologram/upload', (req, res) => {
 
     const videoUrl = `/uploads/${req.file.filename}`;
 
-    if (GPU_WORKER_URL) {
+    if (runtimeGpuWorkerUrl) {
       try {
         const videoBuf = await fs.readFile(req.file.path);
-        const workerResp = await fetch(GPU_WORKER_URL, {
+        const workerResp = await fetch(runtimeGpuWorkerUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -159,7 +168,10 @@ app.post('/api/hologram/upload', (req, res) => {
         });
       } catch (cloudErr) {
         console.error('Cloud GPU error:', cloudErr);
-        return res.status(502).json({ ok: false, error: 'Could not reach Cloud GPU worker.' });
+        return res.status(502).json({
+          ok: false,
+          error: `Could not reach Cloud GPU worker (${cloudErr.cause?.code || cloudErr.message}). Verify Colab Cell 2 is running and GPU_WORKER_URL is updated.`,
+        });
       }
     }
 
@@ -174,7 +186,7 @@ app.post('/api/hologram/upload', (req, res) => {
 });
 
 app.get('/api/hologram/job/:jobId', async (req, res) => {
-  if (!GPU_WORKER_URL) {
+  if (!runtimeGpuWorkerUrl) {
     return res.status(400).json({ ok: false, error: 'GPU_WORKER_URL not configured.' });
   }
   const jobId = String(req.params.jobId || '').replace(/[^a-zA-Z0-9_-]/g, '');

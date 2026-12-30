@@ -131,6 +131,7 @@
       <span id="gpuLabel">Checking Cloud GPU...</span>
     </div>
     <div style="display:flex;gap:6px;">
+      <button type="button" class="btn-sm" id="setGpuBtn">Set GPU URL</button>
       <button type="button" class="btn-sm" id="openUploadBtn">Upload Video</button>
       <button type="button" class="btn-sm" id="rescanBtn">Scan FX</button>
     </div>
@@ -419,6 +420,22 @@
       triggerScan();
     });
     document.getElementById('rescanBtn').addEventListener('click', triggerScan);
+    document.getElementById('setGpuBtn').addEventListener('click', async () => {
+      const url = prompt('Paste Colab GPU_WORKER_URL (https://....trycloudflare.com/process_video):');
+      if (!url) return;
+      const r = await fetch('/api/hologram/worker', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+      const d = await r.json();
+      if (d.ok) {
+        document.getElementById('gpuDot').classList.add('live');
+        document.getElementById('gpuLabel').textContent = 'Cloud GPU Connected';
+      } else {
+        alert(d.error || 'Invalid URL');
+      }
+    });
 
     async function loadSplatUrl(splatUrl) {
       const GS = await import('@mkkellogg/gaussian-splats-3d');
