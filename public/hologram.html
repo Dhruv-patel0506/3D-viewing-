@@ -437,12 +437,70 @@
       }
     });
 
-    async function loadSplatUrl(splatUrl) {
-      const GS = await import('@mkkellogg/gaussian-splats-3d');
-      const viewer = new GS.Viewer({ selfDrivenMode: false, renderer, camera });
-      await viewer.addSplatScene(splatUrl, { splatAlphaRemovalThreshold: 5 });
+    async function loadSplatFallbackPoints(splatUrl) {
+      const resp = await fetch(splatUrl);
+      const buf = await resp.arrayBuffer();
+      const rowBytes = 32;
+      const count = Math.floor(buf.byteLength / rowBytes);
+      const dv = new DataView(buf);
+      const positions = new Float32Array(count * 3);
+      const colors = new Float32Array(count * 3);
+      let cx = 0, cy = 0, cz = 0;
+      for (let i = 0; i < count; i++) {
+        const off = i * rowBytes;
+        const x = dv.getFloat32(off, true);
+        const y = -dv.getFloat32(off + 4, true);
+        const z = -dv.getFloat32(off + 8, true);
+        positions[i * 3] = x;
+        positions[i * 3 + 1] = y;
+        positions[i * 3 + 2] = z;
+        cx += x; cy += y; cz += z;
+        colors[i * 3] = dv.getUint8(off + 24) / 255;
+        colors[i * 3 + 1] = dv.getUint8(off + 25) / 255;
+        colors[i * 3 + 2] = dv.getUint8(off + 26) / 255;
+      }
+      if (count > 0) {
+        cx /= count; cy /= count; cz /= count;
+        for (let i = 0; i < count; i++) {
+          positions[i * 3] -= cx;
+          positions[i * 3 + 1] -= cy;
+          positions[i * 3 + 2] -= cz;
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const mat = new THREE.PointsMaterial({ size: 0.06, vertexColors: true });
+      const cloud = new THREE.Points(geo, mat);
+      if (window.__SPLAT_CLOUD__) scene.remove(window.__SPLAT_CLOUD__);
+      window.__SPLAT_CLOUD__ = cloud;
+      scene.add(cloud);
       houseGroup.visible = false;
-      window.__GS_VIEWER__ = viewer;
+      controls.target.set(0, 0, 0);
+      camera.position.set(0, 1.5, 4.5);
+    }
+
+    async function loadSplatUrl(splatUrl) {
+      try {
+        const GS = await import('@mkkellogg/gaussian-splats-3d');
+        const viewer = new GS.Viewer({
+          selfDrivenMode: false,
+          renderer,
+          camera,
+          useBuiltInControls: false,
+          sharedMemoryForWorkers: false,
+          gpuAcceleratedSort: false,
+        });
+        await Promise.race([
+          viewer.addSplatScene(splatUrl, { splatAlphaRemovalThreshold: 5 }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('GS Viewer timeout')), 12000)),
+        ]);
+        houseGroup.visible = false;
+        window.__GS_VIEWER__ = viewer;
+      } catch (e) {
+        console.warn('Using Three.js splat cloud fallback:', e);
+        await loadSplatFallbackPoints(splatUrl);
+      }
     }
 
     async function pollJob(jobId) {
