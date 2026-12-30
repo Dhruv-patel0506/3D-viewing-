@@ -1,6 +1,16 @@
-# Cloud GPU 3DGS Worker (Modal)
+# Cloud GPU 3DGS Worker (Free Colab T4 or Modal)
 
-Because Render's free tier and local machines without NVIDIA GPUs cannot compile CUDA kernels (`gsplat` / `diff-gaussian-rasterization`), [modal_3dgs_worker.py](modal_3dgs_worker.py) runs the heavy **Video → COLMAP → 3D Gaussian Splatting** pipeline on an **NVIDIA A10G** serverless GPU on [Modal](https://modal.com).
+Because Render's free tier and local machines without NVIDIA GPUs cannot compile CUDA kernels (`gsplat` / `diff-gaussian-rasterization`), you can run the **Video → COLMAP → 3D Gaussian Splatting** pipeline on either:
+
+## Option A: 100% Free, No Card Required — Google Colab T4 + Cloudflare Tunnel
+1. Open this notebook directly in Google Colab:
+   `https://colab.research.google.com/github/Dhruv-patel0506/3D-viewing-/blob/main/cloud/colab_3dgs_worker.ipynb`
+2. Select **Runtime → Change runtime type → T4 GPU**.
+3. Run **Cell 1** and **Cell 2**. Cell 2 prints:
+   `GPU_WORKER_URL = https://<random>.trycloudflare.com/process_video`
+4. Paste that URL into **`GPU_WORKER_URL`** on Render (`threed-viewing-1`) and save.
+
+## Option B: Modal Serverless GPU (Requires Billing Card)
 
 ## Deploy in 3 commands
 
