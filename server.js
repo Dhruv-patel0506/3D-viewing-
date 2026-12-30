@@ -125,8 +125,8 @@ app.get('/api/hologram/ping-gpu', async (req, res) => {
 
 app.post('/api/hologram/worker', (req, res) => {
   const raw = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
-  if (!raw || !/^https:\/\/[a-zA-Z0-9.-]+/.test(raw)) {
-    return res.status(400).json({ ok: false, error: 'Provide a valid https://... worker URL.' });
+  if (!raw || !/^https?:\/\/[a-zA-Z0-9.-]+/.test(raw)) {
+    return res.status(400).json({ ok: false, error: 'Provide a valid http(s)://... worker URL.' });
   }
   runtimeGpuWorkerUrl = normalizeWorkerUrl(raw);
   return res.json({ ok: true, cloudGpuConfigured: true, workerUrl: runtimeGpuWorkerUrl });
