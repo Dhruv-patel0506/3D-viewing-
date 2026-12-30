@@ -27,7 +27,7 @@ OUTPUT_DIR = "/outputs"
 
 # Container image with CUDA, ffmpeg, COLMAP, and gsplat
 image = (
-    modal.Image.from_registry("nvidia/cuda:12.1.1-devel-ubuntu22.04", add_python="3.10")
+    modal.Image.from_registry("nvidia/cuda:12.1.1-devel-ubuntu22.04", add_python="3.11")
     .apt_install(
         "git",
         "ffmpeg",
@@ -98,7 +98,7 @@ def _ply_to_splat(ply_path: Path, splat_path: Path) -> None:
 
 @app.function(
     image=image,
-    gpu="A10G",
+    gpu="T4",
     timeout=1800,
     volumes={OUTPUT_DIR: outputs_vol},
 )
