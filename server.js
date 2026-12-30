@@ -1,4 +1,5 @@
 const path = require('path');
+const os = require('os');
 const fs = require('fs').promises;
 const fsSync = require('fs');
 const crypto = require('crypto');
@@ -9,6 +10,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const VENDOR_NUMBER = (process.env.VENDOR_NUMBER || '919999999999').replace(/\D/g, '');
 const VENDOR_PIN = process.env.VENDOR_PIN || '1234';
+const GPU_WORKER_URL = (process.env.GPU_WORKER_URL || '').trim();
 const LEADS_FILE = path.join(__dirname, 'data', 'leads.json');
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
 
@@ -168,6 +170,133 @@ app.get('/api/health', (req, res) => {
   res.json({ ok: true });
 });
 
+const SHOWROOM_INVENTORY = {
+  floor: [
+    { id: 'oak-planks', name: 'Natural Oak Planks', sku: 'FLR-OAK-101', pricePerSqft: 120, chip: '#b48656', pattern: 'oak', areaSqft: 1450 },
+    { id: 'walnut-herringbone', name: 'Walnut Herringbone', sku: 'FLR-WLN-204', pricePerSqft: 185, chip: '#5b3a24', pattern: 'walnut', areaSqft: 1450 },
+    { id: 'calacatta-marble', name: 'Calacatta Italian Marble', sku: 'TIL-MRB-309', pricePerSqft: 240, chip: '#f2eee7', pattern: 'marble', areaSqft: 1450 },
+    { id: 'terracotta-matte', name: 'Terracotta Matte Tile', sku: 'TIL-TER-118', pricePerSqft: 95, chip: '#b9694a', pattern: 'terracotta', areaSqft: 1450 },
+  ],
+  wall: [
+    { id: 'warm-chalk', name: 'Warm Chalk Plaster', sku: 'WAL-CHK-01', pricePerSqft: 45, chip: '#efe9de', hex: '#efe9de', areaSqft: 2200 },
+    { id: 'sage-mist', name: 'Sage Mist Matte', sku: 'WAL-SAG-14', pricePerSqft: 55, chip: '#889b8e', hex: '#889b8e', areaSqft: 2200 },
+    { id: 'nordic-slate', name: 'Nordic Slate Blue', sku: 'WAL-SLT-22', pricePerSqft: 60, chip: '#586e7d', hex: '#586e7d', areaSqft: 2200 },
+    { id: 'sandstone-lime', name: 'Sandstone Limestone', sku: 'WAL-SND-08', pricePerSqft: 75, chip: '#cbb9a0', hex: '#cbb9a0', areaSqft: 2200 },
+  ],
+  kitchen: [
+    { id: 'sage-lacquer', name: 'Sage Green Lacquer', sku: 'CAB-SAG-05', pricePerSqft: 1450, chip: '#6f8478', hex: '#6f8478', areaSqft: 128 },
+    { id: 'espresso-walnut', name: 'Espresso Walnut', sku: 'CAB-ESP-12', pricePerSqft: 1650, chip: '#4a3222', hex: '#4a3222', areaSqft: 128 },
+    { id: 'matte-charcoal', name: 'Matte Charcoal', sku: 'CAB-CHR-19', pricePerSqft: 1550, chip: '#2f353d', hex: '#2f353d', areaSqft: 128 },
+  ],
+};
+
+function getLanUrls(port) {
+  const urls = [];
+  const nets = os.networkInterfaces();
+  for (const list of Object.values(nets)) {
+    for (const addr of list || []) {
+      if (addr.family === 'IPv4' && !addr.internal) {
+        urls.push(`http://${addr.address}:${port}`);
+      }
+    }
+  }
+  return urls;
+}
+
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+const ALLOWED_VIDEO_TYPES = {
+  'video/mp4': '.mp4',
+  'video/quicktime': '.mov',
+  'video/webm': '.webm',
+};
+const videoUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, UPLOADS_DIR),
+    filename: (req, file, cb) => {
+      const ext = ALLOWED_VIDEO_TYPES[file.mimetype] || '.mp4';
+      cb(null, `vid-${crypto.randomUUID()}${ext}`);
+    },
+  }),
+  limits: { fileSize: MAX_VIDEO_BYTES, files: 1 },
+  fileFilter: (req, file, cb) => {
+    if (!Object.prototype.hasOwnProperty.call(ALLOWED_VIDEO_TYPES, file.mimetype)) {
+      return cb(new Error('Only MP4, MOV, or WebM videos are allowed.'));
+    }
+    return cb(null, true);
+  },
+});
+
+app.get('/api/inventory', (req, res) => {
+  res.json({ ok: true, inventory: SHOWROOM_INVENTORY });
+});
+
+app.get('/api/hologram/status', (req, res) => {
+  res.json({
+    ok: true,
+    cloudGpuConfigured: Boolean(GPU_WORKER_URL),
+    lanUrls: getLanUrls(PORT),
+  });
+});
+
+app.post('/api/hologram/upload', (req, res) => {
+  videoUpload.single('video')(req, res, async (err) => {
+    if (err) {
+      return res.status(400).json({ ok: false, error: err.message || 'Video upload failed.' });
+    }
+    if (!req.file) {
+      return res.status(400).json({ ok: false, error: 'Please attach an MP4/MOV/WebM video.' });
+    }
+
+    const videoUrl = `/uploads/${req.file.filename}`;
+
+    if (GPU_WORKER_URL) {
+      try {
+        const videoBuf = await fs.readFile(req.file.path);
+        const workerResp = await fetch(GPU_WORKER_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            video_base64: videoBuf.toString('base64'),
+            max_frames: 90,
+            iterations: 3000,
+          }),
+        });
+        const data = await workerResp.json();
+        if (!workerResp.ok || !data.ok) {
+          return res.status(502).json({
+            ok: false,
+            error: data.error || 'Cloud GPU worker failed to process video.',
+          });
+        }
+        let splatUrl = data.splat_url || null;
+        if (data.splat_base64) {
+          const splatName = `splat-${crypto.randomUUID()}.splat`;
+          await fs.writeFile(path.join(UPLOADS_DIR, splatName), Buffer.from(data.splat_base64, 'base64'));
+          splatUrl = `/uploads/${splatName}`;
+        }
+        return res.json({
+          ok: true,
+          mode: 'cloud-gpu-3dgs',
+          videoUrl,
+          splatUrl,
+          numFrames: data.num_frames || null,
+        });
+      } catch (cloudErr) {
+        console.error('Cloud GPU error:', cloudErr);
+        return res.status(502).json({ ok: false, error: 'Could not reach Cloud GPU worker.' });
+      }
+    }
+
+    return res.json({
+      ok: true,
+      mode: 'local-hologram',
+      videoUrl,
+      splatUrl: null,
+      message: 'GPU_WORKER_URL not set; opened interactive 3D house hologram & live inventory swapper.',
+    });
+  });
+});
+
 function checkLeadRateLimit(req, res, next) {
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   if (isRateLimited(ip)) {
@@ -281,6 +410,9 @@ app.patch('/api/vendor/leads/:id', async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`room-preview-mvp listening on http://localhost:${PORT}`);
+  for (const u of getLanUrls(PORT)) {
+    console.log(`  Mobile / LAN: ${u}`);
+  }
 });

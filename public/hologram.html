@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>3D House Hologram &amp; Inventory</title>
+  <style>
+    :root {
+      --bg: #070b12;
+      --panel: rgba(12, 19, 34, 0.92);
+      --border: rgba(56, 189, 248, 0.28);
+      --cyan: #22d3ee;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      touch-action: none;
+    }
+    #viewport { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #scanBeam {
+      position: absolute; left: 0; right: 0; height: 4px; top: -10px;
+      background: linear-gradient(90deg, transparent, #22d3ee, #fff, #22d3ee, transparent);
+      box-shadow: 0 0 24px 6px rgba(34, 211, 238, 0.7);
+      pointer-events: none; opacity: 0; z-index: 4;
+    }
+
+    /* Top Bar */
+    .hud-top {
+      position: absolute; top: 10px; left: 10px; right: 10px; z-index: 10;
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+      pointer-events: none;
+    }
+    .pill {
+      pointer-events: auto;
+      display: inline-flex; align-items: center; gap: 7px;
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 999px; padding: 7px 12px; font-size: 12px; font-weight: 600;
+      backdrop-filter: blur(10px);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; }
+    .dot.live { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    .btn-sm {
+      pointer-events: auto; cursor: pointer; border: 1px solid var(--border);
+      background: rgba(6, 182, 212, 0.18); color: #e0f2fe;
+      border-radius: 999px; padding: 7px 13px; font-size: 12px; font-weight: 700;
+    }
+
+    /* Upload Overlay */
+    #uploadModal {
+      position: absolute; inset: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+      background: rgba(5, 9, 16, 0.72); backdrop-filter: blur(6px);
+    }
+    #uploadModal.hidden { display: none; }
+    .card {
+      width: 100%; max-width: 440px; background: #0d1524;
+      border: 1px solid rgba(56, 189, 248, 0.42); border-radius: 20px;
+      padding: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+    .card h2 { font-size: 18px; color: #38bdf8; margin-bottom: 6px; }
+    .card p { font-size: 13px; color: var(--muted); line-height: 1.45; margin-bottom: 14px; }
+    .drop-label {
+      display: block; border: 2px dashed rgba(56, 189, 248, 0.55); border-radius: 14px;
+      padding: 18px 14px; text-align: center; cursor: pointer;
+      background: rgba(15, 28, 48, 0.65); margin-bottom: 12px;
+      font-size: 14px; font-weight: 600; color: #e0f2fe;
+    }
+    .drop-label input { display: none; }
+    .prog-wrap { background: #1e293b; height: 10px; border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
+    .prog-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #06b6d4, #38bdf8); transition: width 0.2s; }
+    .prog-txt { font-size: 12px; color: #cbd5e1; margin-bottom: 12px; min-height: 16px; }
+    .row-btns { display: flex; gap: 8px; }
+    .btn-primary {
+      flex: 1; border: 0; border-radius: 12px; padding: 11px 14px; cursor: pointer;
+      font-size: 13px; font-weight: 800; color: #04121d;
+      background: linear-gradient(90deg, #22d3ee, #38bdf8);
+    }
+    .btn-ghost {
+      border: 1px solid rgba(148, 163, 184, 0.3); background: transparent;
+      color: var(--text); border-radius: 12px; padding: 11px 14px; cursor: pointer;
+      font-size: 13px; font-weight: 600;
+    }
+
+    /* Bottom Inventory Drawer */
+    .drawer {
+      position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 10;
+      max-width: 520px; margin: 0 auto;
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 18px; padding: 12px; backdrop-filter: blur(12px);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+    }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+    .tab {
+      border: 1px solid rgba(148, 163, 184, 0.22); background: rgba(30, 41, 59, 0.75);
+      color: var(--muted); border-radius: 10px; padding: 7px 6px;
+      font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .tab.active { background: rgba(6, 182, 212, 0.22); border-color: var(--cyan); color: #e0f2fe; }
+    .swatches {
+      display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px;
+      scrollbar-width: none; touch-action: pan-x;
+    }
+    .swatches::-webkit-scrollbar { display: none; }
+    .swatch {
+      flex: 0 0 auto; width: 136px; padding: 8px; border-radius: 12px; cursor: pointer;
+      background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .swatch.active { border-color: var(--cyan); background: rgba(56, 189, 248, 0.16); }
+    .chip { height: 26px; border-radius: 7px; margin-bottom: 6px; border: 1px solid rgba(255,255,255,0.2); }
+    .sw-name { font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sw-price { font-size: 11px; color: #38bdf8; margin-top: 2px; }
+    .boq-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(148, 163, 184, 0.18);
+      font-size: 12px;
+    }
+    .boq-total { font-weight: 800; color: var(--cyan); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div id="viewport"></div>
+  <div id="scanBeam"></div>
+
+  <div class="hud-top">
+    <div class="pill">
+      <span class="dot" id="gpuDot"></span>
+      <span id="gpuLabel">Checking Cloud GPU...</span>
+    </div>
+    <div style="display:flex;gap:6px;">
+      <button type="button" class="btn-sm" id="openUploadBtn">Upload Video</button>
+      <button type="button" class="btn-sm" id="rescanBtn">Scan FX</button>
+    </div>
+  </div>
+
+  <div id="uploadModal">
+    <div class="card">
+      <h2>Video → 3D House Hologram</h2>
+      <p>Record your room live with your phone camera or upload a walkthrough video (.mp4 / .mov) to build a 3D hologram and swap floors, tiles &amp; walls.</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+        <label class="drop-label" style="margin-bottom:0;padding:14px 8px;">
+          <span>📷 Live Camera</span>
+          <input type="file" id="liveCamInput" accept="video/*" capture="environment" />
+        </label>
+        <label class="drop-label" style="margin-bottom:0;padding:14px 8px;">
+          <span>📁 Pick Video</span>
+          <input type="file" id="videoInput" accept="video/mp4,video/quicktime,video/webm" />
+        </label>
+      </div>
+      <div class="prog-wrap"><div class="prog-bar" id="progBar"></div></div>
+      <div class="prog-txt" id="progTxt">Ready — record live or try the 3BHK hologram</div>
+      <div class="row-btns">
+        <button type="button" class="btn-primary" id="sampleBtn">Try 3BHK Hologram</button>
+        <button type="button" class="btn-ghost" id="closeModalBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="drawer">
+    <div class="tabs">
+      <button type="button" class="tab active" data-cat="floor">Floor &amp; Tiles</button>
+      <button type="button" class="tab" data-cat="wall">Walls</button>
+      <button type="button" class="tab" data-cat="kitchen">Cabinets</button>
+    </div>
+    <div class="swatches" id="swatchRow"></div>
+    <div class="boq-bar">
+      <div>
+        <div id="activeSummary" style="font-weight:700;">Tap floor, walls, or cabinets in 3D</div>
+        <div id="activeArea" style="color:var(--muted);font-size:11px;">1,450 sq.ft floor</div>
+      </div>
+      <div style="text-align:right;">
+        <div class="boq-total" id="boqTotal">₹1,74,000</div>
+        <div style="color:var(--muted);font-size:10px;">Est. Material</div>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+      "@mkkellogg/gaussian-splats-3d": "https://cdn.jsdelivr.net/npm/@mkkellogg/gaussian-splats-3d@0.4.6/build/gaussian-splats-3d.module.js"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const viewport = document.getElementById('viewport');
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    viewport.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x070b12);
+
+    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 80);
+    camera.position.set(10, 9.5, 11);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 0.7, 0);
+    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.minDistance = 4;
+    controls.maxDistance = 24;
+
+    // Procedural Textures
+    function makeTex(size, drawFn, rx = 5, ry = 5) {
+      const c = document.createElement('canvas');
+      c.width = size; c.height = size;
+      drawFn(c.getContext('2d'), size);
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(rx, ry);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    const TEX = {
+      oak: makeTex(256, (ctx, s) => {
+        ctx.fillStyle = '#b48656'; ctx.fillRect(0, 0, s, s);
+        for (let i = 0; i < 6; i++) {
+          const pw = s / 6;
+          ctx.fillStyle = `rgb(${176 + (i%3-1)*10}, ${130 + (i%3-1)*8}, ${84 + (i%3-1)*6})`;
+          ctx.fillRect(i * pw, 0, pw - 2, s);
+          ctx.fillStyle = 'rgba(40,20,5,0.28)'; ctx.fillRect(i * pw + pw - 2, 0, 2, s);
+        }
+      }),
+      walnut: makeTex(256, (ctx, s) => {
+        ctx.fillStyle = '#5b3a24'; ctx.fillRect(0, 0, s, s);
+        for (let i = 0; i < 8; i++) {
+          const pw = s / 8;
+          ctx.fillStyle = `rgb(${92 + (i%2)*10}, ${58 + (i%2)*7}, ${36 + (i%2)*5})`;
+          ctx.fillRect(i * pw, 0, pw - 2, s);
+          ctx.fillStyle = 'rgba(15,8,2,0.4)'; ctx.fillRect(i * pw + pw - 2, 0, 2, s);
+        }
+      }),
+      marble: makeTex(256, (ctx, s) => {
+        ctx.fillStyle = '#f2eee7'; ctx.fillRect(0, 0, s, s);
+        ctx.strokeStyle = 'rgba(145,140,132,0.32)'; ctx.lineWidth = 2;
+        for (let i = 0; i < 8; i++) {
+          ctx.beginPath(); ctx.moveTo((i*37)%s, 0); ctx.lineTo(((i*71)+60)%s, s); ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(180,175,168,0.5)';
+        ctx.strokeRect(0, 0, s/2, s/2); ctx.strokeRect(s/2, 0, s/2, s/2);
+        ctx.strokeRect(0, s/2, s/2, s/2); ctx.strokeRect(s/2, s/2, s/2, s/2);
+      }),
+      terracotta: makeTex(256, (ctx, s) => {
+        ctx.fillStyle = '#b9694a'; ctx.fillRect(0, 0, s, s);
+        const g = s / 4;
+        ctx.strokeStyle = 'rgba(65,30,15,0.4)'; ctx.lineWidth = 3;
+        for (let y = 0; y < s; y += g) for (let x = 0; x < s; x += g) ctx.strokeRect(x, y, g, g);
+      }),
+    };
+
+    const matFloor = new THREE.MeshStandardMaterial({ map: TEX.oak, roughness: 0.48 });
+    const matWall = new THREE.MeshStandardMaterial({ color: 0xefe9de, roughness: 0.85 });
+    const matCab = new THREE.MeshStandardMaterial({ color: 0x6f8478, roughness: 0.45 });
+    const matSofa = new THREE.MeshStandardMaterial({ color: 0x768389, roughness: 0.88 });
+    const matWood = new THREE.MeshStandardMaterial({ color: 0xa6794c, roughness: 0.5 });
+    const matDark = new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.4 });
+    const matMarbleTop = new THREE.MeshStandardMaterial({ map: TEX.marble, roughness: 0.25 });
+    const matHoloWire = new THREE.MeshBasicMaterial({ color: 0x22d3ee, wireframe: true, transparent: true, opacity: 0.12 });
+
+    scene.add(new THREE.GridHelper(24, 24, 0x22d3ee, 0x164e63));
+    const houseGroup = new THREE.Group();
+    scene.add(houseGroup);
+
+    const pickables = [];
+    function addBox(w, h, d, mat, x, y, z, category = null) {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.castShadow = h > 0.12;
+      m.receiveShadow = true;
+      if (category) {
+        m.userData.category = category;
+        pickables.push(m);
+      }
+      houseGroup.add(m);
+      const wm = new THREE.Mesh(geo, matHoloWire);
+      wm.position.copy(m.position);
+      wm.scale.setScalar(1.003);
+      houseGroup.add(wm);
+      return m;
+    }
+
+    // Build 3BHK Cutaway House
+    addBox(14, 0.1, 11, matFloor, 0, -0.05, 0, 'floor');
+    const HW = 2.35;
+    addBox(14, HW, 0.16, matWall, 0, HW/2, -5.45, 'wall');
+    addBox(0.16, HW, 11, matWall, -6.95, HW/2, 0, 'wall');
+    addBox(0.16, HW, 11, matWall, 6.95, HW/2, 0, 'wall');
+    addBox(4.2, HW, 0.16, matWall, -4.9, HW/2, 5.45, 'wall');
+    addBox(5.8, HW, 0.16, matWall, 4.1, HW/2, 5.45, 'wall');
+    addBox(0.16, HW, 3.0, matWall, -3.8, HW/2, 3.5, 'wall');
+    addBox(5.8, HW, 0.16, matWall, -4.0, HW/2, -0.2, 'wall');
+    addBox(0.16, HW, 3.6, matWall, -1.2, HW/2, -3.6, 'wall');
+    addBox(3.3, HW, 0.18, matDark, -1.85, HW/2, 0.2, 'wall');
+
+    // Living + Dining + Kitchen + Bedroom furniture
+    addBox(2.5, 0.35, 0.95, matSofa, -1.45, 0.22, 3.35);
+    addBox(0.95, 0.35, 1.25, matSofa, -0.68, 0.22, 2.28);
+    addBox(1.2, 0.06, 0.7, matMarbleTop, -1.75, 0.42, 1.9);
+    addBox(2.2, 0.4, 0.4, matWood, -1.85, 0.22, 0.55);
+    addBox(2.2, 0.07, 1.05, matWood, 4.3, 0.75, 2.8);
+    addBox(2.1, 0.88, 0.9, matCab, 4.2, 0.44, -0.9, 'kitchen');
+    addBox(2.18, 0.05, 0.98, matMarbleTop, 4.2, 0.905, -0.9, 'kitchen');
+    addBox(3.8, 0.88, 0.65, matCab, 4.9, 0.44, -5.05, 'kitchen');
+    addBox(3.84, 0.05, 0.68, matMarbleTop, 4.9, 0.905, -5.05, 'kitchen');
+    addBox(0.65, 0.88, 3.2, matCab, 6.52, 0.44, -3.15, 'kitchen');
+    addBox(2.0, 0.32, 2.15, matWood, -4.0, 0.16, -4.15);
+    addBox(1.94, 0.12, 1.4, new THREE.MeshStandardMaterial({ color: 0x899aa1 }), -4.0, 0.45, -3.82);
+
+    scene.add(new THREE.HemisphereLight(0xeef6ff, 0x334155, 1.35));
+    const sun = new THREE.DirectionalLight(0xfff5e4, 1.45);
+    sun.position.set(8, 14, 10);
+    sun.castShadow = true;
+    scene.add(sun);
+
+    // Hologram Scan Animation
+    let scanProgress = 1;
+    function triggerScan() {
+      scanProgress = 0;
+    }
+
+    // Inventory State
+    let INVENTORY = { floor: [], wall: [], kitchen: [] };
+    let activeCat = 'floor';
+    const selectedIdx = { floor: 0, wall: 0, kitchen: 0 };
+
+    function applySelection(cat, idx) {
+      selectedIdx[cat] = idx;
+      const item = INVENTORY[cat]?.[idx];
+      if (!item) return;
+      if (cat === 'floor') {
+        matFloor.map = TEX[item.pattern] || TEX.oak;
+        matFloor.needsUpdate = true;
+      } else if (cat === 'wall') {
+        matWall.color.set(item.hex);
+      } else if (cat === 'kitchen') {
+        matCab.color.set(item.hex);
+      }
+      renderInventoryUI();
+    }
+
+    function renderInventoryUI() {
+      document.querySelectorAll('.tab').forEach((t) => {
+        t.classList.toggle('active', t.dataset.cat === activeCat);
+      });
+      const list = INVENTORY[activeCat] || [];
+      const row = document.getElementById('swatchRow');
+      row.innerHTML = '';
+      list.forEach((item, idx) => {
+        const el = document.createElement('div');
+        el.className = 'swatch' + (selectedIdx[activeCat] === idx ? ' active' : '');
+        el.innerHTML = `
+          <div class="chip" style="background:${item.chip}"></div>
+          <div class="sw-name">${item.name}</div>
+          <div class="sw-price">₹${item.pricePerSqft}/sq.ft</div>
+        `;
+        el.addEventListener('click', () => applySelection(activeCat, idx));
+        row.appendChild(el);
+      });
+
+      const cur = list[selectedIdx[activeCat]];
+      if (cur) {
+        document.getElementById('activeSummary').textContent = `${cur.name} (${cur.sku})`;
+        document.getElementById('activeArea').textContent = `${cur.areaSqft.toLocaleString('en-IN')} sq.ft`;
+        const total = cur.pricePerSqft * cur.areaSqft;
+        document.getElementById('boqTotal').textContent = `₹${total.toLocaleString('en-IN')}`;
+      }
+    }
+
+    // Raycast tap/click on 3D surfaces
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downPt = null;
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      downPt = { x: e.clientX, y: e.clientY };
+    });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (!downPt) return;
+      if (Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y) > 8) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(pickables, false);
+      if (hits.length > 0 && hits[0].object.userData.category) {
+        activeCat = hits[0].object.userData.category;
+        renderInventoryUI();
+      }
+    });
+
+    document.querySelectorAll('.tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        activeCat = tab.dataset.cat;
+        renderInventoryUI();
+      });
+    });
+
+    // Modal & Video Upload
+    const uploadModal = document.getElementById('uploadModal');
+    const progBar = document.getElementById('progBar');
+    const progTxt = document.getElementById('progTxt');
+    document.getElementById('openUploadBtn').addEventListener('click', () => uploadModal.classList.remove('hidden'));
+    document.getElementById('closeModalBtn').addEventListener('click', () => uploadModal.classList.add('hidden'));
+    document.getElementById('sampleBtn').addEventListener('click', () => {
+      uploadModal.classList.add('hidden');
+      triggerScan();
+    });
+    document.getElementById('rescanBtn').addEventListener('click', triggerScan);
+
+    async function handleVideoFile(file) {
+      if (!file) return;
+      progBar.style.width = '25%';
+      progTxt.textContent = `Uploading ${file.name}...`;
+      const fd = new FormData();
+      fd.append('video', file);
+      try {
+        const res = await fetch('/api/hologram/upload', { method: 'POST', body: fd });
+        progBar.style.width = '85%';
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Upload failed');
+        progBar.style.width = '100%';
+        progTxt.textContent = data.mode === 'cloud-gpu-3dgs'
+          ? `3DGS ready (${data.numFrames} frames)! Loading splat...`
+          : 'Video uploaded! Opening 3D House Hologram — tap floor, walls, or cabinets.';
+        if (data.splatUrl) {
+          const GS = await import('@mkkellogg/gaussian-splats-3d');
+          const viewer = new GS.Viewer({ selfDrivenMode: false, renderer, camera });
+          await viewer.addSplatScene(data.splatUrl, { splatAlphaRemovalThreshold: 5 });
+          houseGroup.visible = false;
+          window.__GS_VIEWER__ = viewer;
+        }
+        setTimeout(() => {
+          uploadModal.classList.add('hidden');
+          triggerScan();
+        }, 650);
+      } catch (err) {
+        progBar.style.width = '0%';
+        progTxt.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    document.getElementById('videoInput').addEventListener('change', (e) => handleVideoFile(e.target.files?.[0]));
+    document.getElementById('liveCamInput').addEventListener('change', (e) => handleVideoFile(e.target.files?.[0]));
+
+    // Init API calls
+    fetch('/api/inventory').then((r) => r.json()).then((d) => {
+      if (d.ok && d.inventory) {
+        INVENTORY = d.inventory;
+        renderInventoryUI();
+      }
+    });
+    fetch('/api/hologram/status').then((r) => r.json()).then((d) => {
+      const dot = document.getElementById('gpuDot');
+      const lbl = document.getElementById('gpuLabel');
+      if (d.cloudGpuConfigured) {
+        dot.classList.add('live');
+        lbl.textContent = 'Cloud GPU (Modal A10G) Connected';
+      } else {
+        lbl.textContent = d.lanUrls?.[0] ? `Mobile LAN: ${d.lanUrls[0]}` : 'Local Hologram Preview';
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const scanBeam = document.getElementById('scanBeam');
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      if (scanProgress < 1) {
+        scanProgress += 0.016;
+        scanBeam.style.opacity = '1';
+        scanBeam.style.top = `${(scanProgress * 100).toFixed(1)}%`;
+        matHoloWire.opacity = 0.55 * (1 - scanProgress) + 0.08;
+      } else {
+        scanBeam.style.opacity = '0';
+        matHoloWire.opacity = 0.08;
+      }
+      if (window.__GS_VIEWER__) {
+        window.__GS_VIEWER__.update();
+        window.__GS_VIEWER__.render();
+      } else {
+        renderer.render(scene, camera);
+      }
+    }
+    animate();
+  </script>
+</body>
+</html>

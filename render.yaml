@@ -13,3 +13,5 @@ services:
         sync: false
       - key: VENDOR_NUMBER
         sync: false
+      - key: GPU_WORKER_URL
+        sync: false
