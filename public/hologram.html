@@ -420,27 +420,56 @@
     });
     document.getElementById('rescanBtn').addEventListener('click', triggerScan);
 
+    async function loadSplatUrl(splatUrl) {
+      const GS = await import('@mkkellogg/gaussian-splats-3d');
+      const viewer = new GS.Viewer({ selfDrivenMode: false, renderer, camera });
+      await viewer.addSplatScene(splatUrl, { splatAlphaRemovalThreshold: 5 });
+      houseGroup.visible = false;
+      window.__GS_VIEWER__ = viewer;
+    }
+
+    async function pollJob(jobId) {
+      let pct = 35;
+      while (true) {
+        await new Promise((r) => setTimeout(r, 3000));
+        const res = await fetch(`/api/hologram/job/${jobId}`);
+        const data = await res.json();
+        if (data.status === 'error' || !data.ok) {
+          throw new Error(data.error || 'Cloud GPU failed');
+        }
+        if (data.status === 'done' && data.splatUrl) {
+          progBar.style.width = '100%';
+          progTxt.textContent = `3D Gaussian Splat ready (${data.numFrames || ''} frames)! Loading...`;
+          await loadSplatUrl(data.splatUrl);
+          return;
+        }
+        pct = Math.min(92, pct + 5);
+        progBar.style.width = `${pct}%`;
+        progTxt.textContent = data.stage || 'Training 3D Gaussian Splat on GPU...';
+      }
+    }
+
     async function handleVideoFile(file) {
       if (!file) return;
-      progBar.style.width = '25%';
+      progBar.style.width = '18%';
       progTxt.textContent = `Uploading ${file.name}...`;
       const fd = new FormData();
       fd.append('video', file);
       try {
         const res = await fetch('/api/hologram/upload', { method: 'POST', body: fd });
-        progBar.style.width = '85%';
+        progBar.style.width = '30%';
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || 'Upload failed');
-        progBar.style.width = '100%';
-        progTxt.textContent = data.mode === 'cloud-gpu-3dgs'
-          ? `3DGS ready (${data.numFrames} frames)! Loading splat...`
-          : 'Video uploaded! Opening 3D House Hologram — tap floor, walls, or cabinets.';
-        if (data.splatUrl) {
-          const GS = await import('@mkkellogg/gaussian-splats-3d');
-          const viewer = new GS.Viewer({ selfDrivenMode: false, renderer, camera });
-          await viewer.addSplatScene(data.splatUrl, { splatAlphaRemovalThreshold: 5 });
-          houseGroup.visible = false;
-          window.__GS_VIEWER__ = viewer;
+        if (data.mode === 'cloud-gpu-async' && data.jobId) {
+          progTxt.textContent = 'Queued on Colab T4 GPU...';
+          await pollJob(data.jobId);
+        } else if (data.splatUrl) {
+          progBar.style.width = '100%';
+          progTxt.textContent = `3DGS ready (${data.numFrames} frames)! Loading splat...`;
+          await loadSplatUrl(data.splatUrl);
+        } else {
+          progBar.style.width = '100%';
+          progTxt.textContent = 'Video uploaded! Opening 3D House Hologram — tap floor, walls, or cabinets.';
         }
         setTimeout(() => {
           uploadModal.classList.add('hidden');
