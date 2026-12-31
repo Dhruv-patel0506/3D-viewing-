@@ -461,26 +461,38 @@
       }
       if (count > 0) {
         cx /= count; cy /= count; cz /= count;
+        let maxR = 0.001;
         for (let i = 0; i < count; i++) {
-          positions[i * 3] -= cx;
-          positions[i * 3 + 1] -= cy;
-          positions[i * 3 + 2] -= cz;
+          const dx = positions[i * 3] - cx;
+          const dy = positions[i * 3 + 1] - cy;
+          const dz = positions[i * 3 + 2] - cz;
+          positions[i * 3] = dx;
+          positions[i * 3 + 1] = dy;
+          positions[i * 3 + 2] = dz;
+          const r = Math.hypot(dx, dy, dz);
+          if (r > maxR) maxR = r;
         }
+        const scale = 3.5 / maxR;
+        for (let i = 0; i < count * 3; i++) positions[i] *= scale;
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      const mat = new THREE.PointsMaterial({ size: 0.06, vertexColors: true });
+      const mat = new THREE.PointsMaterial({ size: 0.12, vertexColors: true });
       const cloud = new THREE.Points(geo, mat);
       if (window.__SPLAT_CLOUD__) scene.remove(window.__SPLAT_CLOUD__);
       window.__SPLAT_CLOUD__ = cloud;
       scene.add(cloud);
       houseGroup.visible = false;
       controls.target.set(0, 0, 0);
-      camera.position.set(0, 1.5, 4.5);
+      camera.position.set(0, 1.8, 5.5);
+      controls.update();
+      document.getElementById('activeSummary').textContent = `3D Scan Loaded (${count.toLocaleString()} splats)`;
     }
 
     async function loadSplatUrl(splatUrl) {
+      // Render immediately with Three.js splat cloud, and try GaussianSplats3D upgrade in parallel
+      await loadSplatFallbackPoints(splatUrl);
       try {
         const GS = await import('@mkkellogg/gaussian-splats-3d');
         const viewer = new GS.Viewer({
@@ -490,16 +502,21 @@
           useBuiltInControls: false,
           sharedMemoryForWorkers: false,
           gpuAcceleratedSort: false,
+          ignoreDevicePixelRatio: true,
         });
         await Promise.race([
-          viewer.addSplatScene(splatUrl, { splatAlphaRemovalThreshold: 5 }),
-          new Promise((_, rej) => setTimeout(() => rej(new Error('GS Viewer timeout')), 12000)),
+          viewer.addSplatScene(splatUrl, {
+            splatAlphaRemovalThreshold: 5,
+            showLoadingUI: false,
+            position: [0, 0, 0],
+            rotation: [1, 0, 0, 0],
+          }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('GS Viewer timeout')), 10000)),
         ]);
-        houseGroup.visible = false;
+        if (window.__SPLAT_CLOUD__) window.__SPLAT_CLOUD__.visible = false;
         window.__GS_VIEWER__ = viewer;
       } catch (e) {
-        console.warn('Using Three.js splat cloud fallback:', e);
-        await loadSplatFallbackPoints(splatUrl);
+        console.warn('Keeping Three.js splat cloud:', e);
       }
     }
 
