@@ -151,8 +151,8 @@ app.post('/api/hologram/upload', (req, res) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             video_base64: videoBuf.toString('base64'),
-            max_frames: 100,
-            iterations: 4000,
+            max_frames: 120,
+            iterations: 5000,
           }),
           signal: AbortSignal.timeout(45000),
         });
@@ -235,6 +235,8 @@ app.get('/api/hologram/job/:jobId', async (req, res) => {
         status: 'done',
         splatUrl: `/uploads/${splatName}`,
         numFrames: data.num_frames || null,
+        numSplats: data.num_splats || null,
+        trainerMode: data.trainer_mode || null,
       });
     }
     return res.json({

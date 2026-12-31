@@ -130,8 +130,9 @@
       <span class="dot" id="gpuDot"></span>
       <span id="gpuLabel">Checking Cloud GPU...</span>
     </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+    <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
       <button type="button" class="btn-sm" id="measureBtn">📏 Measure</button>
+      <button type="button" class="btn-sm" id="calibBtn">⚖ Calibrate</button>
       <button type="button" class="btn-sm" id="setGpuBtn">Set GPU URL</button>
       <button type="button" class="btn-sm" id="openUploadBtn">Upload Video</button>
       <button type="button" class="btn-sm" id="rescanBtn">Scan FX</button>
@@ -162,17 +163,21 @@
   </div>
 
   <div class="drawer">
-    <div class="tabs" style="grid-template-columns: repeat(4, 1fr);">
+    <div class="tabs" style="grid-template-columns:repeat(4,1fr);">
       <button type="button" class="tab active" data-cat="floor">Floor &amp; Tiles</button>
       <button type="button" class="tab" data-cat="wall">Walls</button>
       <button type="button" class="tab" data-cat="kitchen">Cabinets</button>
-      <button type="button" class="tab" data-cat="items">Place Items</button>
+      <button type="button" class="tab" data-cat="decor">Decor &amp; Size</button>
     </div>
     <div class="swatches" id="swatchRow"></div>
+    <div id="decorActions" style="display:none;gap:6px;margin:4px 0 6px;">
+      <button type="button" class="btn-sm" id="rotateItemBtn" style="flex:1;">↻ Rotate 45°</button>
+      <button type="button" class="btn-sm" id="removeItemBtn" style="flex:1;background:rgba(239,68,68,0.22);border-color:rgba(239,68,68,0.5);">✕ Remove Selected</button>
+    </div>
     <div class="boq-bar">
       <div>
         <div id="activeSummary" style="font-weight:700;">Tap floor, walls, or cabinets in 3D</div>
-        <div id="activeArea" style="color:var(--muted);font-size:11px;">1,450 sq.ft floor</div>
+        <div id="activeArea" style="color:var(--muted);font-size:11px;">1,450 sq.ft floor • 1 unit = 3.28 ft</div>
       </div>
       <div style="text-align:right;">
         <div class="boq-total" id="boqTotal">₹1,74,000</div>
@@ -335,48 +340,10 @@
       scanProgress = 0;
     }
 
-    // Inventory State + Scale-Accurate Placeable Items (in meters, 1m = 3.28084 ft)
+    // Inventory State
     let INVENTORY = { floor: [], wall: [], kitchen: [] };
-    const PLACEABLE_ITEMS = [
-      { id: 'l-sofa', name: 'L-Sectional Sofa', w: 2.8, h: 0.82, d: 1.85, color: 0x6f7c82, price: 68000 },
-      { id: 'dining-6', name: '6-Seater Dining Set', w: 2.2, h: 0.76, d: 1.05, color: 0xc29260, price: 54000 },
-      { id: 'king-bed', name: 'King Bed Frame', w: 2.0, h: 1.05, d: 2.15, color: 0x563923, price: 72000 },
-      { id: 'coffee-tbl', name: 'Marble Coffee Table', w: 1.25, h: 0.42, d: 0.72, color: 0xefeae2, price: 22000 },
-    ];
-    const placedObjects = new Map();
     let activeCat = 'floor';
     const selectedIdx = { floor: 0, wall: 0, kitchen: 0 };
-
-    function fmtDims(it) {
-      const mToFt = 3.28084;
-      return `${(it.w * mToFt).toFixed(1)}×${(it.d * mToFt).toFixed(1)} ft (${it.w}×${it.d}m)`;
-    }
-
-    function togglePlaceItem(it) {
-      if (placedObjects.has(it.id)) {
-        scene.remove(placedObjects.get(it.id));
-        placedObjects.delete(it.id);
-      } else {
-        const grp = new THREE.Group();
-        const mesh = new THREE.Mesh(
-          new THREE.BoxGeometry(it.w, it.h, it.d),
-          new THREE.MeshStandardMaterial({ color: it.color, roughness: 0.55, transparent: true, opacity: 0.9 })
-        );
-        mesh.position.y = it.h / 2;
-        grp.add(mesh);
-        const wire = new THREE.LineSegments(
-          new THREE.EdgesGeometry(new THREE.BoxGeometry(it.w, it.h, it.d)),
-          new THREE.LineBasicMaterial({ color: 0x22d3ee })
-        );
-        wire.position.y = it.h / 2;
-        grp.add(wire);
-        const idx = placedObjects.size;
-        grp.position.set((idx % 2 === 0 ? -1.4 : 1.4), 0, (idx - 1) * 0.9);
-        scene.add(grp);
-        placedObjects.set(it.id, grp);
-      }
-      renderInventoryUI();
-    }
 
     function applySelection(cat, idx) {
       selectedIdx[cat] = idx;
@@ -393,38 +360,107 @@
       renderInventoryUI();
     }
 
+    // Scale calibration (meters per Three.js scene unit) + Measure & Decor placement
+    let metersPerUnit = 1.0; // 3BHK sample house is built in meters
+    let interactionMode = 'pick'; // 'pick' | 'measure' | 'calibrate'
+    const measurePts = [];
+    let measureLine = null;
+    const measureMarkers = [];
+
+    const DECOR_CATALOG = [
+      { id: 'sofa-l', name: 'L-Shape Sofa', wFt: 8.5, dFt: 5.5, hFt: 2.8, price: 68000, color: '#64748b' },
+      { id: 'dining-6', name: '6-Seat Dining', wFt: 6.0, dFt: 3.5, hFt: 2.5, price: 42000, color: '#a16207' },
+      { id: 'king-bed', name: 'King Bed', wFt: 6.5, dFt: 6.0, hFt: 3.2, price: 54000, color: '#7c9099' },
+      { id: 'island', name: 'Kitchen Island', wFt: 7.0, dFt: 3.0, hFt: 3.0, price: 75000, color: '#6f8478' },
+      { id: 'chair', name: 'Accent Chair', wFt: 2.8, dFt: 2.8, hFt: 2.9, price: 14500, color: '#c36a4a' },
+      { id: 'planter', name: 'Floor Planter', wFt: 1.5, dFt: 1.5, hFt: 3.5, price: 3200, color: '#3f6b3c' },
+    ];
+    const placedItems = [];
+    let selectedDecor = null;
+    const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+    function ftToUnits(ft) {
+      return (ft * 0.3048) / metersPerUnit;
+    }
+
+    function clearMeasureVisuals() {
+      measurePts.length = 0;
+      if (measureLine) { scene.remove(measureLine); measureLine = null; }
+      while (measureMarkers.length) scene.remove(measureMarkers.pop());
+    }
+
+    function updateDecorSummary() {
+      const totalSqft = placedItems.reduce((sum, it) => sum + it.userData.item.wFt * it.userData.item.dFt, 0);
+      const totalCost = placedItems.reduce((sum, it) => sum + it.userData.item.price, 0);
+      if (selectedDecor) {
+        const it = selectedDecor.userData.item;
+        document.getElementById('activeSummary').textContent = `${it.name}: ${it.wFt}×${it.dFt}×${it.hFt} ft`;
+      } else {
+        document.getElementById('activeSummary').textContent = `${placedItems.length} item(s) placed in room`;
+      }
+      document.getElementById('activeArea').textContent = `${totalSqft.toFixed(1)} sq.ft occupied • 1u = ${(metersPerUnit * 3.28084).toFixed(2)} ft`;
+      document.getElementById('boqTotal').textContent = `₹${totalCost.toLocaleString('en-IN')}`;
+    }
+
+    function placeDecorItem(item) {
+      const w = ftToUnits(item.wFt);
+      const d = ftToUnits(item.dFt);
+      const h = ftToUnits(item.hFt);
+      const grp = new THREE.Group();
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color: item.color, roughness: 0.65, transparent: true, opacity: 0.92 })
+      );
+      mesh.position.y = h / 2;
+      mesh.castShadow = true;
+      grp.add(mesh);
+
+      // Footprint wireframe border showing exact occupied space
+      const edge = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.04, d)),
+        new THREE.LineBasicMaterial({ color: 0x22d3ee })
+      );
+      edge.position.y = 0.02;
+      grp.add(edge);
+
+      const offset = (placedItems.length % 5) * 0.45 - 0.9;
+      grp.position.set(offset, 0, offset * 0.6);
+      grp.userData.item = item;
+      grp.userData.isDecor = true;
+      scene.add(grp);
+      placedItems.push(grp);
+      selectedDecor = grp;
+      pickables.push(mesh);
+      mesh.userData.decorGroup = grp;
+      updateDecorSummary();
+    }
+
     function renderInventoryUI() {
       document.querySelectorAll('.tab').forEach((t) => {
         t.classList.toggle('active', t.dataset.cat === activeCat);
       });
       const row = document.getElementById('swatchRow');
+      const decorActions = document.getElementById('decorActions');
       row.innerHTML = '';
 
-      if (activeCat === 'items') {
-        PLACEABLE_ITEMS.forEach((it) => {
-          const isPlaced = placedObjects.has(it.id);
+      if (activeCat === 'decor') {
+        decorActions.style.display = 'flex';
+        DECOR_CATALOG.forEach((item) => {
           const el = document.createElement('div');
-          el.className = 'swatch' + (isPlaced ? ' active' : '');
+          el.className = 'swatch';
           el.innerHTML = `
-            <div class="chip" style="background:#${it.color.toString(16).padStart(6, '0')}"></div>
-            <div class="sw-name">${isPlaced ? '✓ ' : '+ '}${it.name}</div>
-            <div class="sw-price">${fmtDims(it)}</div>
+            <div class="chip" style="background:${item.color}"></div>
+            <div class="sw-name">${item.name}</div>
+            <div class="sw-price">${item.wFt}×${item.dFt} ft • ₹${item.price.toLocaleString('en-IN')}</div>
           `;
-          el.addEventListener('click', () => togglePlaceItem(it));
+          el.addEventListener('click', () => placeDecorItem(item));
           row.appendChild(el);
         });
-        let total = 0;
-        let areaSum = 0;
-        placedObjects.forEach((_, id) => {
-          const item = PLACEABLE_ITEMS.find((x) => x.id === id);
-          if (item) { total += item.price; areaSum += item.w * item.d; }
-        });
-        document.getElementById('activeSummary').textContent = `${placedObjects.size} item(s) placed in 3D`;
-        document.getElementById('activeArea').textContent = `Footprint: ${(areaSum * 10.7639).toFixed(1)} sq.ft (${areaSum.toFixed(1)} m²)`;
-        document.getElementById('boqTotal').textContent = `₹${total.toLocaleString('en-IN')}`;
+        updateDecorSummary();
         return;
       }
 
+      decorActions.style.display = 'none';
       const list = INVENTORY[activeCat] || [];
       list.forEach((item, idx) => {
         const el = document.createElement('div');
@@ -441,28 +477,40 @@
       const cur = list[selectedIdx[activeCat]];
       if (cur) {
         document.getElementById('activeSummary').textContent = `${cur.name} (${cur.sku})`;
-        document.getElementById('activeArea').textContent = `${cur.areaSqft.toLocaleString('en-IN')} sq.ft`;
+        document.getElementById('activeArea').textContent = `${cur.areaSqft.toLocaleString('en-IN')} sq.ft • 1u = ${(metersPerUnit * 3.28084).toFixed(2)} ft`;
         const total = cur.pricePerSqft * cur.areaSqft;
         document.getElementById('boqTotal').textContent = `₹${total.toLocaleString('en-IN')}`;
       }
     }
 
-    // Measure Mode (tap 2 points in 3D to get exact ft / m distance)
-    let measureMode = false;
-    let measurePts = [];
-    let measureLine = null;
-    const measureBtn = document.getElementById('measureBtn');
-    measureBtn.addEventListener('click', () => {
-      measureMode = !measureMode;
-      measurePts = [];
-      if (measureLine) { scene.remove(measureLine); measureLine = null; }
-      measureBtn.style.background = measureMode ? 'rgba(34,211,238,0.4)' : '';
-      document.getElementById('activeSummary').textContent = measureMode
-        ? 'Measure: Tap 2 points in 3D space'
-        : 'Tap floor, walls, or cabinets in 3D';
+    document.getElementById('rotateItemBtn').addEventListener('click', () => {
+      if (selectedDecor) selectedDecor.rotation.y += Math.PI / 4;
+    });
+    document.getElementById('removeItemBtn').addEventListener('click', () => {
+      if (!selectedDecor) return;
+      const idx = placedItems.indexOf(selectedDecor);
+      if (idx >= 0) placedItems.splice(idx, 1);
+      scene.remove(selectedDecor);
+      selectedDecor = placedItems[placedItems.length - 1] || null;
+      updateDecorSummary();
     });
 
-    // Raycast tap/click on 3D surfaces
+    const measureBtn = document.getElementById('measureBtn');
+    const calibBtn = document.getElementById('calibBtn');
+    measureBtn.addEventListener('click', () => {
+      interactionMode = interactionMode === 'measure' ? 'pick' : 'measure';
+      clearMeasureVisuals();
+      measureBtn.textContent = interactionMode === 'measure' ? '📏 Tap 2 Pts' : '📏 Measure';
+      calibBtn.textContent = '⚖ Calibrate';
+    });
+    calibBtn.addEventListener('click', () => {
+      interactionMode = interactionMode === 'calibrate' ? 'pick' : 'calibrate';
+      clearMeasureVisuals();
+      calibBtn.textContent = interactionMode === 'calibrate' ? '⚖ Tap 2 Pts' : '⚖ Calibrate';
+      measureBtn.textContent = '📏 Measure';
+    });
+
+    // Raycast tap/click on 3D surfaces, ruler, calibration, and decor selection
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let downPt = null;
@@ -477,39 +525,55 @@
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
 
-      if (measureMode) {
-        const targets = window.__SPLAT_CLOUD__ ? [window.__SPLAT_CLOUD__, ...pickables] : pickables;
-        const mHits = raycaster.intersectObjects(targets, false);
-        let pt = mHits.length > 0 ? mHits[0].point.clone() : null;
-        if (!pt) {
-          const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-          const out = new THREE.Vector3();
-          if (raycaster.ray.intersectPlane(plane, out)) pt = out;
-        }
-        if (pt) {
-          measurePts.push(pt);
-          if (measurePts.length === 2) {
-            const distM = measurePts[0].distanceTo(measurePts[1]);
-            const distFt = distM * 3.28084;
-            if (measureLine) scene.remove(measureLine);
-            measureLine = new THREE.Line(
-              new THREE.BufferGeometry().setFromPoints(measurePts),
-              new THREE.LineBasicMaterial({ color: 0x22d3ee })
-            );
-            scene.add(measureLine);
-            document.getElementById('activeSummary').textContent = `Measured: ${distFt.toFixed(2)} ft (${distM.toFixed(2)} m)`;
-            measurePts = [];
+      if (interactionMode === 'measure' || interactionMode === 'calibrate') {
+        const hitPt = new THREE.Vector3();
+        const hits = raycaster.intersectObjects(pickables, false);
+        if (hits.length > 0) hitPt.copy(hits[0].point);
+        else if (!raycaster.ray.intersectPlane(floorPlane, hitPt)) return;
+
+        if (measurePts.length >= 2) clearMeasureVisuals();
+        measurePts.push(hitPt.clone());
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.08, 12, 12),
+          new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+        );
+        dot.position.copy(hitPt);
+        scene.add(dot);
+        measureMarkers.push(dot);
+
+        if (measurePts.length === 2) {
+          const geo = new THREE.BufferGeometry().setFromPoints(measurePts);
+          measureLine = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x22d3ee }));
+          scene.add(measureLine);
+          const distUnits = measurePts[0].distanceTo(measurePts[1]);
+          if (interactionMode === 'calibrate') {
+            const input = prompt('Enter real-world distance between the 2 tapped points (in feet):', '7.0');
+            const realFt = parseFloat(input);
+            if (Number.isFinite(realFt) && realFt > 0 && distUnits > 0.001) {
+              metersPerUnit = (realFt * 0.3048) / distUnits;
+              document.getElementById('activeSummary').textContent = `Scale calibrated: 1u = ${(metersPerUnit * 3.28084).toFixed(2)} ft`;
+            }
+            interactionMode = 'pick';
+            calibBtn.textContent = '⚖ Calibrate';
           } else {
-            document.getElementById('activeSummary').textContent = 'Measure: Tap 2nd point...';
+            const m = distUnits * metersPerUnit;
+            const ft = m * 3.28084;
+            document.getElementById('activeSummary').textContent = `Distance: ${ft.toFixed(2)} ft (${m.toFixed(2)} m)`;
           }
         }
         return;
       }
 
       const hits = raycaster.intersectObjects(pickables, false);
-      if (hits.length > 0 && hits[0].object.userData.category) {
-        activeCat = hits[0].object.userData.category;
-        renderInventoryUI();
+      if (hits.length > 0) {
+        if (hits[0].object.userData.decorGroup) {
+          selectedDecor = hits[0].object.userData.decorGroup;
+          activeCat = 'decor';
+          renderInventoryUI();
+        } else if (hits[0].object.userData.category) {
+          activeCat = hits[0].object.userData.category;
+          renderInventoryUI();
+        }
       }
     });
 
@@ -642,7 +706,9 @@
         }
         if (data.status === 'done' && data.splatUrl) {
           progBar.style.width = '100%';
-          progTxt.textContent = `3D Gaussian Splat ready (${data.numFrames || ''} frames)! Loading...`;
+          const detail = data.numSplats ? ` • ${data.numSplats.toLocaleString()} splats` : '';
+          const mode = data.trainerMode ? ` (${data.trainerMode})` : '';
+          progTxt.textContent = `3DGS ready: ${data.numFrames || ''} frames${detail}${mode}`;
           await loadSplatUrl(data.splatUrl);
           return;
         }
@@ -699,7 +765,7 @@
       const lbl = document.getElementById('gpuLabel');
       if (d.cloudGpuConfigured) {
         dot.classList.add('live');
-        lbl.textContent = 'Cloud GPU (Modal A10G) Connected';
+        lbl.textContent = 'Cloud GPU (Colab T4) Connected';
       } else {
         lbl.textContent = d.lanUrls?.[0] ? `Mobile LAN: ${d.lanUrls[0]}` : 'Local Hologram Preview';
       }
