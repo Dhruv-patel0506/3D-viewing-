@@ -16,8 +16,17 @@ function normalizeWorkerUrl(raw) {
 
 let runtimeGpuWorkerUrl = normalizeWorkerUrl(process.env.GPU_WORKER_URL);
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
+const CATALOG_FILE = path.join(__dirname, 'data', 'catalog.json');
 
 fsSync.mkdirSync(UPLOADS_DIR, { recursive: true });
+fsSync.mkdirSync(path.dirname(CATALOG_FILE), { recursive: true });
+
+let CATALOG = { collections: [], categories: {} };
+try {
+  CATALOG = JSON.parse(fsSync.readFileSync(CATALOG_FILE, 'utf8'));
+} catch (err) {
+  console.warn('Could not load data/catalog.json:', err.message);
+}
 
 app.use(express.json({ limit: '100kb' }));
 app.use(
@@ -97,7 +106,81 @@ function getWorkerBaseUrl() {
 }
 
 app.get('/api/inventory', (req, res) => {
-  res.json({ ok: true, inventory: SHOWROOM_INVENTORY });
+  // Backward-compatible endpoint + full decor catalog & collections
+  const categories = CATALOG.categories || {};
+  res.json({
+    ok: true,
+    inventory: {
+      floor: (categories.floor || []).map((x) => ({ ...x, pricePerSqft: x.price })),
+      wall: (categories.wall || []).map((x) => ({ ...x, pricePerSqft: x.price })),
+      kitchen: (categories.cabinet || []).map((x) => ({ ...x, pricePerSqft: x.price })),
+    },
+    categories,
+    collections: CATALOG.collections || [],
+  });
+});
+
+app.get('/api/catalog', (req, res) => {
+  res.json({ ok: true, collections: CATALOG.collections || [], categories: CATALOG.categories || {} });
+});
+
+app.post('/api/vendor/import', async (req, res) => {
+  const { category, item } = req.body || {};
+  if (!category || !item || !item.id || !item.name || typeof item.price !== 'number') {
+    return res.status(400).json({ ok: false, error: 'Provide { category, item: { id, name, price, sku?, chip?, hex?, dims? } }.' });
+  }
+  if (!CATALOG.categories[category]) CATALOG.categories[category] = [];
+  const existingIdx = CATALOG.categories[category].findIndex((x) => x.id === item.id);
+  const cleanItem = {
+    id: String(item.id).slice(0, 64),
+    name: String(item.name).slice(0, 80),
+    sku: String(item.sku || `VND-${item.id}`).slice(0, 40),
+    price: Number(item.price),
+    unit: String(item.unit || 'pc').slice(0, 16),
+    chip: String(item.chip || item.hex || '#94a3b8').slice(0, 16),
+    hex: item.hex ? String(item.hex).slice(0, 16) : undefined,
+    pattern: item.pattern ? String(item.pattern).slice(0, 24) : undefined,
+    areaSqft: item.areaSqft ? Number(item.areaSqft) : undefined,
+    dims: item.dims ? String(item.dims).slice(0, 40) : '',
+  };
+  if (existingIdx >= 0) CATALOG.categories[category][existingIdx] = cleanItem;
+  else CATALOG.categories[category].push(cleanItem);
+  await fs.writeFile(CATALOG_FILE, JSON.stringify(CATALOG, null, 2) + '\n', 'utf8');
+  return res.json({ ok: true, category, count: CATALOG.categories[category].length, item: cleanItem });
+});
+
+app.post('/api/package/quote', (req, res) => {
+  const { selections = {}, collectionId = null } = req.body || {};
+  const lines = [];
+  let subtotal = 0;
+  for (const [cat, itemId] of Object.entries(selections)) {
+    const item = (CATALOG.categories[cat] || []).find((x) => x.id === itemId);
+    if (!item) continue;
+    const lineTotal = item.areaSqft ? item.price * item.areaSqft : item.price;
+    subtotal += lineTotal;
+    lines.push({
+      category: cat,
+      id: item.id,
+      name: item.name,
+      sku: item.sku,
+      unitPrice: item.price,
+      unit: item.unit,
+      areaSqft: item.areaSqft || null,
+      lineTotal,
+    });
+  }
+  const col = (CATALOG.collections || []).find((c) => c.id === collectionId);
+  const discountPct = col ? col.bundleDiscountPct || 0 : (lines.length >= 5 ? 8 : 0);
+  const discount = Math.round((subtotal * discountPct) / 100);
+  return res.json({
+    ok: true,
+    collection: col ? col.name : 'Custom Package',
+    lines,
+    subtotal,
+    discountPct,
+    discount,
+    total: subtotal - discount,
+  });
 });
 
 app.get('/api/hologram/status', (req, res) => {

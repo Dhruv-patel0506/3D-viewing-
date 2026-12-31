@@ -1,0 +1,124 @@
+{
+  "collections": [
+    {
+      "id": "warm-minimal",
+      "name": "Warm Minimalist",
+      "tagline": "Creamy lime plaster, natural oak, brushed brass",
+      "bundleDiscountPct": 8,
+      "swatch": ["#b48656", "#efe9de", "#889b8e", "#c9a255"],
+      "picks": {
+        "floor": "oak-planks",
+        "wall": "warm-chalk",
+        "cabinet": "sage-lacquer",
+        "sofa": "boucle-sand",
+        "chair": "cane-accent",
+        "lighting": "brass-globe",
+        "carpet": "jute-weave",
+        "washbasin": "travertine-vessel"
+      }
+    },
+    {
+      "id": "earth-terracotta",
+      "name": "Luminous Earth",
+      "tagline": "Terracotta matte, Kota stone, warm walnut",
+      "bundleDiscountPct": 10,
+      "swatch": ["#b9694a", "#e4d5c3", "#5b3a24", "#d6a23d"],
+      "picks": {
+        "floor": "terracotta-matte",
+        "wall": "sandstone-lime",
+        "cabinet": "espresso-walnut",
+        "sofa": "linen-olive",
+        "chair": "terra-lounge",
+        "lighting": "terracotta-pendant",
+        "carpet": "earth-dhurrie",
+        "washbasin": "terracotta-bowl"
+      }
+    },
+    {
+      "id": "quiet-luxury",
+      "name": "Quiet Luxury",
+      "tagline": "Calacatta marble, walnut herringbone, matte charcoal",
+      "bundleDiscountPct": 10,
+      "swatch": ["#f2eee7", "#586e7d", "#2f353d", "#c9a255"],
+      "picks": {
+        "floor": "calacatta-marble",
+        "wall": "nordic-slate",
+        "cabinet": "matte-charcoal",
+        "sofa": "slate-velvet",
+        "chair": "charcoal-club",
+        "lighting": "crystal-linear",
+        "carpet": "wool-relief",
+        "washbasin": "carrara-vanity"
+      }
+    },
+    {
+      "id": "japandi-oak",
+      "name": "Japandi Oak",
+      "tagline": "Kota slate floor, sage mist walls, solid teak",
+      "bundleDiscountPct": 8,
+      "swatch": ["#6e7770", "#889b8e", "#a9825a", "#e6dfd5"],
+      "picks": {
+        "floor": "kota-stone",
+        "wall": "sage-mist",
+        "cabinet": "natural-oak-cab",
+        "sofa": "oatmeal-curve",
+        "chair": "teak-sling",
+        "lighting": "paper-lantern",
+        "carpet": "sisal-border",
+        "washbasin": "matte-stone-sink"
+      }
+    }
+  ],
+  "categories": {
+    "floor": [
+      { "id": "oak-planks", "name": "Natural Oak Planks", "sku": "FLR-OAK-101", "price": 120, "unit": "sq.ft", "areaSqft": 1450, "chip": "#b48656", "pattern": "oak", "dims": "600×1200 mm" },
+      { "id": "walnut-herringbone", "name": "Walnut Herringbone", "sku": "FLR-WLN-204", "price": 185, "unit": "sq.ft", "areaSqft": 1450, "chip": "#5b3a24", "pattern": "walnut", "dims": "120×600 mm" },
+      { "id": "calacatta-marble", "name": "Calacatta Marble Tile", "sku": "TIL-MRB-309", "price": 240, "unit": "sq.ft", "areaSqft": 1450, "chip": "#f2eee7", "pattern": "marble", "dims": "1200×1200 mm" },
+      { "id": "terracotta-matte", "name": "Terracotta Matte Tile", "sku": "TIL-TER-118", "price": 95, "unit": "sq.ft", "areaSqft": 1450, "chip": "#b9694a", "pattern": "terracotta", "dims": "300×300 mm" },
+      { "id": "kota-stone", "name": "Kota Honed Stone", "sku": "TIL-KOT-142", "price": 110, "unit": "sq.ft", "areaSqft": 1450, "chip": "#6e7770", "pattern": "kota", "dims": "600×600 mm" }
+    ],
+    "wall": [
+      { "id": "warm-chalk", "name": "Warm Chalk Plaster", "sku": "WAL-CHK-01", "price": 45, "unit": "sq.ft", "areaSqft": 2200, "chip": "#efe9de", "hex": "#efe9de", "dims": "Matte finish" },
+      { "id": "sage-mist", "name": "Sage Mist Matte", "sku": "WAL-SAG-14", "price": 55, "unit": "sq.ft", "areaSqft": 2200, "chip": "#889b8e", "hex": "#889b8e", "dims": "Lime wash" },
+      { "id": "nordic-slate", "name": "Nordic Slate Blue", "sku": "WAL-SLT-22", "price": 60, "unit": "sq.ft", "areaSqft": 2200, "chip": "#586e7d", "hex": "#586e7d", "dims": "Velvet matte" },
+      { "id": "sandstone-lime", "name": "Sandstone Limestone", "sku": "WAL-SND-08", "price": 75, "unit": "sq.ft", "areaSqft": 2200, "chip": "#cbb9a0", "hex": "#cbb9a0", "dims": "Microcement" },
+      { "id": "fluted-clay", "name": "Fluted Terracotta Panel", "sku": "WAL-CLY-31", "price": 165, "unit": "sq.ft", "areaSqft": 2200, "chip": "#b97358", "hex": "#b97358", "dims": "Ribbed 3D tile" }
+    ],
+    "cabinet": [
+      { "id": "sage-lacquer", "name": "Sage Green Lacquer", "sku": "CAB-SAG-05", "price": 1450, "unit": "sq.ft", "areaSqft": 128, "chip": "#6f8478", "hex": "#6f8478", "dims": "PU Matte" },
+      { "id": "espresso-walnut", "name": "Espresso Walnut Veneer", "sku": "CAB-ESP-12", "price": 1650, "unit": "sq.ft", "areaSqft": 128, "chip": "#4a3222", "hex": "#4a3222", "dims": "Fluted wood" },
+      { "id": "matte-charcoal", "name": "Matte Charcoal Acrylic", "sku": "CAB-CHR-19", "price": 1550, "unit": "sq.ft", "areaSqft": 128, "chip": "#2f353d", "hex": "#2f353d", "dims": "Anti-finger" },
+      { "id": "natural-oak-cab", "name": "Natural Oak Membrane", "sku": "CAB-OAK-24", "price": 1380, "unit": "sq.ft", "areaSqft": 128, "chip": "#a9825a", "hex": "#a9825a", "dims": "Grain oak" }
+    ],
+    "sofa": [
+      { "id": "boucle-sand", "name": "Curved Bouclé Sand", "sku": "SOF-BCL-101", "price": 68000, "unit": "pc", "chip": "#d8cfc2", "hex": "#d8cfc2", "dims": "8.5 × 5.5 × 2.8 ft" },
+      { "id": "linen-olive", "name": "Olive Handloom Linen", "sku": "SOF-OLV-108", "price": 62000, "unit": "pc", "chip": "#5f6e59", "hex": "#5f6e59", "dims": "8.5 × 5.5 × 2.8 ft" },
+      { "id": "slate-velvet", "name": "Slate Velvet Modular", "sku": "SOF-SLT-115", "price": 78000, "unit": "pc", "chip": "#4c5b66", "hex": "#4c5b66", "dims": "9.0 × 5.8 × 2.7 ft" },
+      { "id": "oatmeal-curve", "name": "Oatmeal Low Diwan", "sku": "SOF-OAT-122", "price": 58000, "unit": "pc", "chip": "#e1d9cc", "hex": "#e1d9cc", "dims": "8.0 × 5.0 × 2.6 ft" }
+    ],
+    "chair": [
+      { "id": "cane-accent", "name": "Teak & Cane Accent", "sku": "CHR-CAN-201", "price": 14500, "unit": "pc", "chip": "#b98e5c", "hex": "#b98e5c", "dims": "2.6 × 2.6 × 2.8 ft" },
+      { "id": "terra-lounge", "name": "Terracotta Swivel", "sku": "CHR-TER-207", "price": 16800, "unit": "pc", "chip": "#c36a4a", "hex": "#c36a4a", "dims": "2.8 × 2.7 × 2.7 ft" },
+      { "id": "charcoal-club", "name": "Charcoal Leather Club", "sku": "CHR-CHR-214", "price": 22500, "unit": "pc", "chip": "#2e3238", "hex": "#2e3238", "dims": "2.9 × 2.8 × 2.8 ft" },
+      { "id": "teak-sling", "name": "Minimal Teak Sling", "sku": "CHR-SLG-220", "price": 12900, "unit": "pc", "chip": "#8f653e", "hex": "#8f653e", "dims": "2.4 × 2.5 × 2.7 ft" }
+    ],
+    "lighting": [
+      { "id": "brass-globe", "name": "Brushed Brass Globe", "sku": "LGT-BRS-301", "price": 18500, "unit": "set", "chip": "#c9a255", "hex": "#c9a255", "glow": "#ffd993", "dims": "2700K warm" },
+      { "id": "terracotta-pendant", "name": "Terracotta Dome Set", "sku": "LGT-TER-309", "price": 14200, "unit": "set", "chip": "#b96a4a", "hex": "#b96a4a", "glow": "#ffbe7b", "dims": "2700K warm" },
+      { "id": "crystal-linear", "name": "Linear Chandelier", "sku": "LGT-CRY-315", "price": 32000, "unit": "set", "chip": "#d9e2ea", "hex": "#dce5ee", "glow": "#fff3d6", "dims": "3000K dimmable" },
+      { "id": "paper-lantern", "name": "Washi Rice Lantern", "sku": "LGT-WSH-321", "price": 9800, "unit": "set", "chip": "#f4ead7", "hex": "#f4ead7", "glow": "#ffe8bc", "dims": "2700K soft" }
+    ],
+    "carpet": [
+      { "id": "jute-weave", "name": "Handwoven Jute Rug", "sku": "RUG-JUT-401", "price": 16500, "unit": "pc", "chip": "#ccb38e", "pattern": "jute", "dims": "8 × 10 ft" },
+      { "id": "earth-dhurrie", "name": "Earth Motif Dhurrie", "sku": "RUG-DHR-408", "price": 19800, "unit": "pc", "chip": "#9f6448", "pattern": "dhurrie", "dims": "8 × 10 ft" },
+      { "id": "wool-relief", "name": "Carved Wool Relief", "sku": "RUG-WOL-414", "price": 29500, "unit": "pc", "chip": "#b8b4ad", "pattern": "wool", "dims": "9 × 12 ft" },
+      { "id": "sisal-border", "name": "Sisal Dark Border", "sku": "RUG-SIS-422", "price": 14900, "unit": "pc", "chip": "#bfb19a", "pattern": "sisal", "dims": "7 × 10 ft" }
+    ],
+    "washbasin": [
+      { "id": "travertine-vessel", "name": "Travertine Vessel Sink", "sku": "BTH-TRV-501", "price": 24500, "unit": "set", "chip": "#d9ccb6", "hex": "#d9ccb6", "dims": "22 × 16 × 6 in" },
+      { "id": "terracotta-bowl", "name": "Clay Matte Bowl Sink", "sku": "BTH-TER-507", "price": 18900, "unit": "set", "chip": "#b7694b", "hex": "#b7694b", "dims": "18 × 18 × 6 in" },
+      { "id": "carrara-vanity", "name": "Carrara Vanity Basin", "sku": "BTH-CRR-514", "price": 38500, "unit": "set", "chip": "#ecebe7", "hex": "#ecebe7", "dims": "36 × 20 × 34 in" },
+      { "id": "matte-stone-sink", "name": "Charcoal Stone Basin", "sku": "BTH-STN-521", "price": 27000, "unit": "set", "chip": "#4d5358", "hex": "#4d5358", "dims": "24 × 16 × 6 in" }
+    ]
+  }
+}
