@@ -130,7 +130,8 @@
       <span class="dot" id="gpuDot"></span>
       <span id="gpuLabel">Checking Cloud GPU...</span>
     </div>
-    <div style="display:flex;gap:6px;">
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button type="button" class="btn-sm" id="measureBtn">📏 Measure</button>
       <button type="button" class="btn-sm" id="setGpuBtn">Set GPU URL</button>
       <button type="button" class="btn-sm" id="openUploadBtn">Upload Video</button>
       <button type="button" class="btn-sm" id="rescanBtn">Scan FX</button>
@@ -161,10 +162,11 @@
   </div>
 
   <div class="drawer">
-    <div class="tabs">
+    <div class="tabs" style="grid-template-columns: repeat(4, 1fr);">
       <button type="button" class="tab active" data-cat="floor">Floor &amp; Tiles</button>
       <button type="button" class="tab" data-cat="wall">Walls</button>
       <button type="button" class="tab" data-cat="kitchen">Cabinets</button>
+      <button type="button" class="tab" data-cat="items">Place Items</button>
     </div>
     <div class="swatches" id="swatchRow"></div>
     <div class="boq-bar">
@@ -333,10 +335,48 @@
       scanProgress = 0;
     }
 
-    // Inventory State
+    // Inventory State + Scale-Accurate Placeable Items (in meters, 1m = 3.28084 ft)
     let INVENTORY = { floor: [], wall: [], kitchen: [] };
+    const PLACEABLE_ITEMS = [
+      { id: 'l-sofa', name: 'L-Sectional Sofa', w: 2.8, h: 0.82, d: 1.85, color: 0x6f7c82, price: 68000 },
+      { id: 'dining-6', name: '6-Seater Dining Set', w: 2.2, h: 0.76, d: 1.05, color: 0xc29260, price: 54000 },
+      { id: 'king-bed', name: 'King Bed Frame', w: 2.0, h: 1.05, d: 2.15, color: 0x563923, price: 72000 },
+      { id: 'coffee-tbl', name: 'Marble Coffee Table', w: 1.25, h: 0.42, d: 0.72, color: 0xefeae2, price: 22000 },
+    ];
+    const placedObjects = new Map();
     let activeCat = 'floor';
     const selectedIdx = { floor: 0, wall: 0, kitchen: 0 };
+
+    function fmtDims(it) {
+      const mToFt = 3.28084;
+      return `${(it.w * mToFt).toFixed(1)}×${(it.d * mToFt).toFixed(1)} ft (${it.w}×${it.d}m)`;
+    }
+
+    function togglePlaceItem(it) {
+      if (placedObjects.has(it.id)) {
+        scene.remove(placedObjects.get(it.id));
+        placedObjects.delete(it.id);
+      } else {
+        const grp = new THREE.Group();
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(it.w, it.h, it.d),
+          new THREE.MeshStandardMaterial({ color: it.color, roughness: 0.55, transparent: true, opacity: 0.9 })
+        );
+        mesh.position.y = it.h / 2;
+        grp.add(mesh);
+        const wire = new THREE.LineSegments(
+          new THREE.EdgesGeometry(new THREE.BoxGeometry(it.w, it.h, it.d)),
+          new THREE.LineBasicMaterial({ color: 0x22d3ee })
+        );
+        wire.position.y = it.h / 2;
+        grp.add(wire);
+        const idx = placedObjects.size;
+        grp.position.set((idx % 2 === 0 ? -1.4 : 1.4), 0, (idx - 1) * 0.9);
+        scene.add(grp);
+        placedObjects.set(it.id, grp);
+      }
+      renderInventoryUI();
+    }
 
     function applySelection(cat, idx) {
       selectedIdx[cat] = idx;
@@ -357,9 +397,35 @@
       document.querySelectorAll('.tab').forEach((t) => {
         t.classList.toggle('active', t.dataset.cat === activeCat);
       });
-      const list = INVENTORY[activeCat] || [];
       const row = document.getElementById('swatchRow');
       row.innerHTML = '';
+
+      if (activeCat === 'items') {
+        PLACEABLE_ITEMS.forEach((it) => {
+          const isPlaced = placedObjects.has(it.id);
+          const el = document.createElement('div');
+          el.className = 'swatch' + (isPlaced ? ' active' : '');
+          el.innerHTML = `
+            <div class="chip" style="background:#${it.color.toString(16).padStart(6, '0')}"></div>
+            <div class="sw-name">${isPlaced ? '✓ ' : '+ '}${it.name}</div>
+            <div class="sw-price">${fmtDims(it)}</div>
+          `;
+          el.addEventListener('click', () => togglePlaceItem(it));
+          row.appendChild(el);
+        });
+        let total = 0;
+        let areaSum = 0;
+        placedObjects.forEach((_, id) => {
+          const item = PLACEABLE_ITEMS.find((x) => x.id === id);
+          if (item) { total += item.price; areaSum += item.w * item.d; }
+        });
+        document.getElementById('activeSummary').textContent = `${placedObjects.size} item(s) placed in 3D`;
+        document.getElementById('activeArea').textContent = `Footprint: ${(areaSum * 10.7639).toFixed(1)} sq.ft (${areaSum.toFixed(1)} m²)`;
+        document.getElementById('boqTotal').textContent = `₹${total.toLocaleString('en-IN')}`;
+        return;
+      }
+
+      const list = INVENTORY[activeCat] || [];
       list.forEach((item, idx) => {
         const el = document.createElement('div');
         el.className = 'swatch' + (selectedIdx[activeCat] === idx ? ' active' : '');
@@ -381,6 +447,21 @@
       }
     }
 
+    // Measure Mode (tap 2 points in 3D to get exact ft / m distance)
+    let measureMode = false;
+    let measurePts = [];
+    let measureLine = null;
+    const measureBtn = document.getElementById('measureBtn');
+    measureBtn.addEventListener('click', () => {
+      measureMode = !measureMode;
+      measurePts = [];
+      if (measureLine) { scene.remove(measureLine); measureLine = null; }
+      measureBtn.style.background = measureMode ? 'rgba(34,211,238,0.4)' : '';
+      document.getElementById('activeSummary').textContent = measureMode
+        ? 'Measure: Tap 2 points in 3D space'
+        : 'Tap floor, walls, or cabinets in 3D';
+    });
+
     // Raycast tap/click on 3D surfaces
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -395,6 +476,36 @@
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
+
+      if (measureMode) {
+        const targets = window.__SPLAT_CLOUD__ ? [window.__SPLAT_CLOUD__, ...pickables] : pickables;
+        const mHits = raycaster.intersectObjects(targets, false);
+        let pt = mHits.length > 0 ? mHits[0].point.clone() : null;
+        if (!pt) {
+          const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+          const out = new THREE.Vector3();
+          if (raycaster.ray.intersectPlane(plane, out)) pt = out;
+        }
+        if (pt) {
+          measurePts.push(pt);
+          if (measurePts.length === 2) {
+            const distM = measurePts[0].distanceTo(measurePts[1]);
+            const distFt = distM * 3.28084;
+            if (measureLine) scene.remove(measureLine);
+            measureLine = new THREE.Line(
+              new THREE.BufferGeometry().setFromPoints(measurePts),
+              new THREE.LineBasicMaterial({ color: 0x22d3ee })
+            );
+            scene.add(measureLine);
+            document.getElementById('activeSummary').textContent = `Measured: ${distFt.toFixed(2)} ft (${distM.toFixed(2)} m)`;
+            measurePts = [];
+          } else {
+            document.getElementById('activeSummary').textContent = 'Measure: Tap 2nd point...';
+          }
+        }
+        return;
+      }
+
       const hits = raycaster.intersectObjects(pickables, false);
       if (hits.length > 0 && hits[0].object.userData.category) {
         activeCat = hits[0].object.userData.category;
