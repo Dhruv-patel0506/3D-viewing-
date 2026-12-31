@@ -151,8 +151,8 @@ app.post('/api/hologram/upload', (req, res) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             video_base64: videoBuf.toString('base64'),
-            max_frames: 50,
-            iterations: 1500,
+            max_frames: 100,
+            iterations: 4000,
           }),
           signal: AbortSignal.timeout(45000),
         });
