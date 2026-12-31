@@ -229,13 +229,17 @@ app.post('/api/hologram/upload', (req, res) => {
     if (runtimeGpuWorkerUrl) {
       try {
         const videoBuf = await fs.readFile(req.file.path);
+        const rawIter = parseInt(req.body?.iterations, 10);
+        const iterations = Number.isFinite(rawIter) ? Math.min(48000, Math.max(4000, rawIter)) : 30000;
+        const rawFrames = parseInt(req.body?.maxFrames, 10);
+        const maxFrames = Number.isFinite(rawFrames) ? Math.min(180, Math.max(40, rawFrames)) : 120;
         const workerResp = await fetch(runtimeGpuWorkerUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             video_base64: videoBuf.toString('base64'),
-            max_frames: 120,
-            iterations: 8000,
+            max_frames: maxFrames,
+            iterations,
           }),
           signal: AbortSignal.timeout(45000),
         });

@@ -119,6 +119,21 @@
       { "id": "terracotta-bowl", "name": "Clay Matte Bowl Sink", "sku": "BTH-TER-507", "price": 18900, "unit": "set", "chip": "#b7694b", "hex": "#b7694b", "dims": "18 × 18 × 6 in" },
       { "id": "carrara-vanity", "name": "Carrara Vanity Basin", "sku": "BTH-CRR-514", "price": 38500, "unit": "set", "chip": "#ecebe7", "hex": "#ecebe7", "dims": "36 × 20 × 34 in" },
       { "id": "matte-stone-sink", "name": "Charcoal Stone Basin", "sku": "BTH-STN-521", "price": 27000, "unit": "set", "chip": "#4d5358", "hex": "#4d5358", "dims": "24 × 16 × 6 in" }
+    ],
+    "planter": [
+      { "id": "terracotta-ficus", "name": "Terracotta Ficus Pot", "sku": "PLT-TER-601", "price": 3400, "unit": "pc", "chip": "#c36a4a", "hex": "#c36a4a", "leaf": "#3f6b3c", "dims": "1.5 × 1.5 × 4.2 ft" },
+      { "id": "ivory-ceramic", "name": "Fluted Ceramic Palm", "sku": "PLT-IVR-608", "price": 4600, "unit": "pc", "chip": "#e8e2d8", "hex": "#e8e2d8", "leaf": "#2f5d42", "dims": "1.6 × 1.6 × 4.8 ft" },
+      { "id": "charcoal-monstera", "name": "Matte Black Monstera", "sku": "PLT-BLK-614", "price": 3950, "unit": "pc", "chip": "#2e3238", "hex": "#2e3238", "leaf": "#33613c", "dims": "1.4 × 1.4 × 3.8 ft" }
+    ],
+    "painting": [
+      { "id": "earth-sun", "name": "Luminous Earth Canvas", "sku": "ART-ERT-701", "price": 8500, "unit": "pc", "chip": "#c36a4a", "hex": "#c36a4a", "bg": "#f2ece1", "accent": "#3f5a64", "dims": "3.0 × 2.2 ft" },
+      { "id": "sage-arch", "name": "Sage Arch Minimal", "sku": "ART-SAG-709", "price": 7200, "unit": "pc", "chip": "#768f7f", "hex": "#768f7f", "bg": "#efe9df", "accent": "#d6a23d", "dims": "2.6 × 3.4 ft" },
+      { "id": "indigo-horizon", "name": "Slate Horizon Triptych", "sku": "ART-IND-715", "price": 12400, "unit": "pc", "chip": "#495e6d", "hex": "#495e6d", "bg": "#e7e4dd", "accent": "#c36a4a", "dims": "4.0 × 2.5 ft" }
+    ],
+    "wall_panel": [
+      { "id": "oak-slat", "name": "Fluted Oak Slat Panel", "sku": "WPN-OAK-801", "price": 280, "unit": "pc", "chip": "#b48656", "hex": "#b48656", "dims": "4.0 × 8.0 ft" },
+      { "id": "walnut-rib", "name": "Smoked Walnut Ribs", "sku": "WPN-WLN-807", "price": 340, "unit": "pc", "chip": "#563923", "hex": "#563923", "dims": "4.0 × 8.0 ft" },
+      { "id": "stone-arch", "name": "Carved Limestone Panel", "sku": "WPN-STN-812", "price": 420, "unit": "pc", "chip": "#cfc4b2", "hex": "#cfc4b2", "dims": "4.0 × 8.0 ft" }
     ]
   }
 }
